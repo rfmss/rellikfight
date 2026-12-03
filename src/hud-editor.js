@@ -61,12 +61,13 @@ function cloneLayout(presetId) {
 }
 
 export class HudEditor {
-  constructor({ appShell, panel, controlsLayer, onEditingChange, onPresetChange }) {
+  constructor({ appShell, panel, controlsLayer, onEditingChange, onPresetChange, onUiSound }) {
     this.appShell = appShell;
     this.panel = panel;
     this.controlsLayer = controlsLayer;
     this.onEditingChange = onEditingChange;
     this.onPresetChange = onPresetChange;
+    this.onUiSound = onUiSound;
 
     this.editing = false;
     this.selectedId = 'dpad';
@@ -198,6 +199,7 @@ export class HudEditor {
         e.preventDefault();
         e.stopPropagation();
         this.selectControl(id);
+        if (this.onUiSound) this.onUiSound('cursor');
         el.setPointerCapture(e.pointerId);
         this.dragState = {
           id,
@@ -253,14 +255,17 @@ export class HudEditor {
     this.presetBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         this.applyPreset(btn.dataset.preset);
+        if (this.onUiSound) this.onUiSound('confirm');
       });
     });
 
     this.btnReset.addEventListener('click', () => {
       this.applyPreset(this.layout.preset);
+      if (this.onUiSound) this.onUiSound('cursor');
     });
 
     this.btnDone.addEventListener('click', () => {
+      if (this.onUiSound) this.onUiSound('confirm');
       this.close();
     });
   }

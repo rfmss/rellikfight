@@ -93,6 +93,11 @@ const hudEditor = new HudEditor({
   },
   onPresetChange: (preset) => {
     if (input) input.setPreset(preset);
+  },
+  onUiSound: (kind) => {
+    sound.unlock();
+    if (kind === 'confirm') sound.playUiConfirm();
+    else sound.playUiCursor();
   }
 });
 
@@ -194,19 +199,28 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
   spawnImpact(impactX, impactY, result.blocked, heavy);
 
   if (result.blocked) {
-    sound.playBlock();
+    sound.playBlock(heavy || Boolean(hitSpec.isProjectile), impactX);
     hero.superMeter = Math.min(100, hero.superMeter + (hitSpec.meterGain || 6) * 0.45);
   } else {
     if (hitSpec.isLauncher) {
-      sound.playLauncher();
+      sound.playLauncher(impactX);
+      sound.playVoice('voice_hurt_heavy', impactX);
       hero.canSuperJumpCancel = true;
       state.launcherHintTimer = 48;
     } else if (hitSpec.isHyperFinish) {
-      sound.playHyperFinish();
+      sound.playHyperFinish(impactX);
+      sound.playVoice('voice_hurt_heavy', impactX);
+    } else if (hitSpec.isProjectile && !hitSpec.isSuper) {
+      sound.playFireballHit(impactX);
+      sound.playVoice('voice_hurt_heavy', impactX);
+    } else if (hitSpec.id === 'CROUCH_HK' || hitSpec.pose === 'sweep') {
+      sound.playHit('sweep', impactX);
+      sound.playVoice('voice_hurt_heavy', impactX);
     } else {
       const dmg = hitSpec.damage || 0;
       const tier = heavy ? 'heavy' : dmg >= 48 ? 'medium' : 'light';
-      sound.playHit(tier);
+      sound.playHit(tier, impactX);
+      sound.playVoice(tier === 'heavy' ? 'voice_hurt_heavy' : 'voice_hurt_light', impactX);
     }
 
     // No ar, mantemos o Herói flutuando junto com o Dummy (MvC2 Air Rave feel!)
@@ -220,34 +234,52 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
     state.combo.callout = getComboTitle(state.combo.hits, moveTag);
     state.combo.displayTimer = 120;
     state.combo.popScale = 1;
+
+    if (state.combo.hits === 5) {
+      sound.playAnnouncer('announcer_amazing');
+    }
   }
 }
 
 const fighterCallbacks = {
-  onWhiff: (heavy) => sound.playWhiff(heavy),
+  onStep: (fighter) => sound.playStep(fighter.x),
+  onDash: (fighter, forward) => sound.playDash(forward, fighter.x),
+  onJump: (fighter) => sound.playJump(fighter.x),
+  onLand: (fighter, heavy) => sound.playLand(fighter.x, heavy),
+  onKnockdown: (fighter) => sound.playKnockdown(fighter.x),
+  onGetup: (fighter) => sound.playGetup(fighter.x),
+  onWhiff: (tier, fighter) => {
+    const x = fighter ? fighter.x : STAGE.width * 0.5;
+    sound.playWhiff(tier, x);
+    if (tier === 'heavy') {
+      sound.playVoice('voice_attack_heavy', x);
+    } else if ((tier === 'light' || tier === 'medium') && Math.random() < 0.45) {
+      sound.playVoice('voice_attack_light', x);
+    }
+  },
   onSuperJump: (fighter) => {
-    sound.playSuperJump();
+    sound.playSuperJump(fighter.x);
     state.launcherHintTimer = 0;
     for (let i = 0; i < 6; i++) {
       spawnParticle('spark', fighter.x + (i - 2.5) * 14, STAGE.floorY - 6, (i - 2.5) * 1.4, -3.5 - Math.random() * 3, 9, -Math.PI * 0.5, '#28e7ff', 14);
     }
   },
-  onSuperStart: (_fighter, move) => {
+  onSuperStart: (fighter, move) => {
     state.superFreeze = move.superFreeze || 22;
     state.hyperBgTimer = move.hyperBgDuration || 108;
     state.superBannerTimer = 50;
     state.shakeFrames = 14;
     state.shakeStrength = 8;
-    sound.playHyperDrama();
+    sound.playHyperDrama(fighter ? fighter.x : STAGE.width * 0.5);
   },
   onSpawnProjectile: (fighter, move) => {
     spawnProjectileFromPool(fighter, move);
     if (!move.projectile.isSuper) {
-      sound.playHadouken();
+      sound.playHadouken(fighter.x);
     }
   },
   onGroundBounce: (fighter) => {
-    sound.playGroundSlam();
+    sound.playGroundSlam(fighter.x);
     state.shakeFrames = 11;
     state.shakeStrength = 9;
     spawnImpact(fighter.x, STAGE.floorY - 12, false, true);
@@ -353,6 +385,7 @@ function stepSimulation() {
           knockdown: isLastHyperHit,
           meterGain: p.isSuper ? 0 : 8,
           hitHeight: 'mid',
+          isProjectile: true,
           isSuper: p.isSuper,
           isHyperFinish: isLastHyperHit
         },

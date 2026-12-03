@@ -4,9 +4,11 @@ Jogo de luta 2D leve, fluido e focado em *game feel* para Android (PWA em tela c
 
 - **Jogar / Testar no celular:** https://rafa.pro.br/rellikfight/
 - **Bíblia do Projeto:** [docs/BIBLIA.md](docs/BIBLIA.md)
+- **Roteiro de Vozes e Locução:** [docs/ROTEIRO-VOZES.md](docs/ROTEIRO-VOZES.md)
 
-## Destaques da v0.2
-- **Motor Zero-GC ("Carrega tudo e reutiliza"):** pools fixos de partículas/projéteis, 1 único `AudioBuffer` reutilizado, zero `ctx.clip()`, zero gradientes no canvas/UI e pausa automática em background para máxima estabilidade no Chrome Android.
+## Destaques da v0.4
+- **Engenharia de Áudio Arcade Zero-GC:** 29 SFX reais CC0 1.0 (Kenney Impact / RPG / Sci-Fi / Interface) em `.ogg` **Mono** (~180 KB no total), pool fixo de 12 canais com *panning* espacial pela posição na arena, Limiter (`DynamicsCompressorNode`) no Master Bus (`SFX 0.75 / BGM 0.45`), *Audio Ducking* automático e slots prontos para vozes/locução.
+- **Motor Zero-GC ("Carrega tudo e reutiliza"):** pools fixos de partículas/projéteis, cenário estático Brazilcore Barzinho (WebP 71 KB) + bolinha giratória no pulo, zero `ctx.clip()`, zero gradientes no canvas/UI e pausa automática em background para máxima estabilidade no Chrome Android.
 - **Editor Livre de Controles (`EDITAR`):** arraste o D-pad e cada botão individualmente, ajuste tamanho e opacidade, e alterne com 1 toque entre os presets **ARCADE MvC2** e **KOF ALLSTAR**.
 - **Combos Nível MvC2:**
   - `LP → LP` = Soco Fraco → **Soco Médio**

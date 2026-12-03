@@ -263,7 +263,7 @@ export class Fighter {
     this.vx = this.rollDir * STAGE.rollSpeed;
     this.triggerSquash(1.25, 0.78);
     this.pushAfterimage();
-    callbacks.onWhiff(false);
+    if (callbacks.onDash) callbacks.onDash(this, this.rollDir === this.facing);
   }
 
   startMove(move, callbacks) {
@@ -301,9 +301,13 @@ export class Fighter {
       }
       callbacks.onSuperStart(this, move);
     } else if (move.id === 'SP' || move.id === 'AIR_SP') {
-      callbacks.onWhiff(true);
+      callbacks.onWhiff('special', this);
+    } else if (move.isLauncher || move.damage >= 80 || move.id === 'CROUCH_HK') {
+      callbacks.onWhiff('heavy', this);
+    } else if (move.damage >= 48) {
+      callbacks.onWhiff('medium', this);
     } else {
-      callbacks.onWhiff(move.damage >= 75);
+      callbacks.onWhiff('light', this);
     }
   }
 
@@ -347,11 +351,13 @@ export class Fighter {
     }
 
     if (this.state === 'HITSTUN' || this.state === 'BLOCKSTUN' || this.state === 'KNOCKDOWN') {
+      const wasKnockdown = this.state === 'KNOCKDOWN';
       this.stunFrames--;
-      this.applyPhysics(false);
+      this.applyPhysics(false, callbacks);
       if (this.stunFrames <= 0 && this.grounded) {
         this.state = 'IDLE';
         this.stateFrame = 0;
+        if (wasKnockdown && callbacks.onGetup) callbacks.onGetup(this);
       }
       return;
     }
@@ -392,7 +398,7 @@ export class Fighter {
         callbacks.onSpawnProjectile(this, m);
       }
 
-      this.applyPhysics(false);
+      this.applyPhysics(false, callbacks);
 
       // Pousar encerra golpes aéreos limpo
       if (m.id.startsWith('AIR_') && this.grounded) {
@@ -427,6 +433,7 @@ export class Fighter {
           this.crouching = false;
           this.stateFrame = 0;
           this.triggerSquash(0.78, 1.26);
+          if (callbacks.onJump) callbacks.onJump(this);
         }
       } else if (inp.down || (inp.twoFingerGuard && inp.twoFingerCrouch)) {
         this.state = 'CROUCH';
@@ -440,8 +447,12 @@ export class Fighter {
         const dirX = inp.right ? 1 : -1;
         const movingForward = dirX === this.facing;
         this.vx = dirX * (movingForward ? STAGE.walkForwardSpeed : STAGE.walkBackSpeed);
+        if (this.state !== 'WALK') this.stateFrame = 0;
         this.state = 'WALK';
         this.crouching = false;
+        if (this.stateFrame % 14 === 1 && callbacks.onStep) {
+          callbacks.onStep(this);
+        }
       } else {
         this.state = 'IDLE';
         this.crouching = false;
@@ -456,7 +467,7 @@ export class Fighter {
       }
     }
 
-    this.applyPhysics(false);
+    this.applyPhysics(false, callbacks);
   }
 
   updateDummy(opponent, callbacks) {
@@ -481,7 +492,7 @@ export class Fighter {
 
     if (this.state === 'HITSTUN' || this.state === 'BLOCKSTUN') {
       this.stunFrames--;
-      const bounced = this.applyPhysics(inJuggle);
+      const bounced = this.applyPhysics(inJuggle, callbacks);
       if (bounced) callbacks.onGroundBounce(this);
 
       if (this.stunFrames <= 0 && this.grounded) {
@@ -501,13 +512,14 @@ export class Fighter {
 
     if (this.state === 'KNOCKDOWN') {
       this.stunFrames--;
-      const bounced = this.applyPhysics(inJuggle);
+      const bounced = this.applyPhysics(inJuggle, callbacks);
       if (bounced) callbacks.onGroundBounce(this);
 
       if (this.stunFrames <= 0 && this.grounded) {
         this.state = 'IDLE';
         this.stateFrame = 0;
         this.triggerSquash(0.8, 1.24);
+        if (callbacks.onGetup) callbacks.onGetup(this);
         callbacks.onDummyRecover();
         if (this.dummyMode === 'MISTO') {
           this.dummyBlockTimer = 82;
@@ -605,7 +617,7 @@ export class Fighter {
     return { blocked: false, damage: hitSpec.damage || 40 };
   }
 
-  applyPhysics(useJuggleGravity) {
+  applyPhysics(useJuggleGravity, callbacks) {
     const wasAirborne = !this.grounded;
     let bounced = false;
 
@@ -633,8 +645,16 @@ export class Fighter {
         this.triggerSquash(1.36, 0.68);
         bounced = true;
       } else {
-        if (wasAirborne && this.vy > 4) {
+        const impactVy = this.vy;
+        if (wasAirborne && impactVy > 4) {
           this.triggerSquash(1.22, 0.82);
+          if (callbacks) {
+            if (this.state === 'KNOCKDOWN' && callbacks.onKnockdown) {
+              callbacks.onKnockdown(this);
+            } else if (callbacks.onLand) {
+              callbacks.onLand(this, impactVy > 15);
+            }
+          }
         }
         this.vy = 0;
         if (this.state === 'JUMP') {
