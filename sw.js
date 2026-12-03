@@ -1,10 +1,16 @@
-const CACHE_NAME = 'rellik-fight-v0.4';
+const CACHE_NAME = 'rellik-fight-v0.5';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/icon.svg',
   './assets/stage-barzinho.webp',
+  './assets/crowd-left.webp',
+  './assets/crowd-left-arm.webp',
+  './assets/crowd-right.webp',
+  './assets/crowd-right-arm.webp',
+  './assets/caramelo.webp',
+  './assets/caramelo-tail.webp',
   './assets/sfx/guard_crush.ogg',
   './assets/sfx/guard_heavy.ogg',
   './assets/sfx/guard_light.ogg',

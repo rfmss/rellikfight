@@ -19,7 +19,7 @@ export class Fighter {
     this.displayHp = 1000;
     this.superMeter = isDummy ? 0 : 100;
 
-    this.state = 'IDLE'; // IDLE | WALK | CROUCH | JUMP | ROLL | ATTACK | HITSTUN | BLOCKSTUN | KNOCKDOWN
+    this.state = 'IDLE'; // IDLE | WALK | CROUCH | JUMP | DASH | ROLL | ATTACK | HITSTUN | BLOCKSTUN | KNOCKDOWN
     this.stateFrame = 0;
     this.stunFrames = 0;
     this.crouching = false;
@@ -33,6 +33,13 @@ export class Fighter {
     this.canSuperJumpCancel = false;
     this.isSuperJumping = false;
     this.pendingGroundBounce = false;
+    this.airAttacksUsed = 0;
+    this.airFloatCount = 0;
+
+    // Dash pra frente / Backdash (com inércia e afterimage)
+    this.dashFrames = 0;
+    this.dashDir = 1;
+    this.dashForward = true;
 
     // Rolamento KOF (rastro fantasma pré-alocado, zero-GC)
     this.rollFrames = 0;
@@ -128,6 +135,7 @@ export class Fighter {
   faceOpponent(opponent) {
     if (
       this.state === 'ATTACK' ||
+      this.state === 'DASH' ||
       this.state === 'ROLL' ||
       this.state === 'HITSTUN' ||
       this.state === 'BLOCKSTUN' ||
@@ -153,8 +161,8 @@ export class Fighter {
       return this.superMeter >= 100 ? MOVES.SUPER : null;
     }
 
-    if (action === 'ROLL') {
-      return null; // Tratado separadamente como movimento de esquiva
+    if (action === 'ROLL' || action === 'DASH_L' || action === 'DASH_R') {
+      return null; // Tratados separadamente como movimentos de esquiva/dash
     }
 
     if (action === 'SP') {
@@ -223,9 +231,14 @@ export class Fighter {
       this.state === 'IDLE' ||
       this.state === 'WALK' ||
       this.state === 'CROUCH' ||
-      this.state === 'JUMP'
+      (this.state === 'DASH' && this.dashForward && this.stateFrame >= 3)
     ) {
       return true;
+    }
+    // No ar: permite 1 entrada (jump-in) limpa sem "fap-fap" infinito no vazio!
+    // (Continuação de Air Rave segue via cancelamento ao acertar abaixo!)
+    if (this.state === 'JUMP') {
+      return this.airAttacksUsed === 0 || move.id === 'SUPER';
     }
     if (this.state === 'ATTACK' && this.currentMove && this.moveHitConnected) {
       if (move.id === this.currentMove.id && this.moveFrame < this.currentMove.startup + this.currentMove.active) {
@@ -237,18 +250,45 @@ export class Fighter {
     return false;
   }
 
-  startSuperJump(opponent, callbacks) {
+  startDash(dirX, callbacks) {
+    this.state = 'DASH';
+    this.stateFrame = 0;
+    this.currentMove = null;
+    this.crouching = false;
+    this.dashDir = dirX;
+    this.dashForward = dirX === this.facing;
+    this.dashFrames = this.dashForward ? 12 : 11;
+    this.vx = dirX * (this.dashForward ? STAGE.dashForwardSpeed : STAGE.dashBackSpeed);
+    if (!this.dashForward) {
+      // Backdash com pequeno salto rasante evasivo estilo arcade!
+      this.vy = -4.2;
+    }
+    this.triggerSquash(1.28, 0.78);
+    this.pushAfterimage();
+    if (callbacks.onDash) callbacks.onDash(this, this.dashForward);
+  }
+
+  startSuperJump(opponent, callbacks, inp) {
     this.state = 'JUMP';
     this.currentMove = null;
     this.canSuperJumpCancel = false;
     this.isSuperJumping = true;
     this.crouching = false;
     this.stateFrame = 0;
+    this.airAttacksUsed = 0;
+    this.airFloatCount = 0;
     this.vy = STAGE.superJumpVelocity;
 
-    // Acompanha horizontalmente o dummy no ar estilo MvC2 Super Jump!
-    const dx = opponent.x - this.x;
-    this.vx = Math.max(-7.5, Math.min(7.5, dx * 0.055));
+    // Se o oponente estiver no alto, acompanha horizontalmente estilo MvC2 Air Rave;
+    // caso contrário, segue a direção que o jogador está segurando!
+    if (opponent.y < STAGE.floorY - 65) {
+      const dx = opponent.x - this.x;
+      this.vx = Math.max(-7.5, Math.min(7.5, dx * 0.055));
+    } else if (inp && (inp.right || inp.left)) {
+      this.vx = (inp.right ? 1 : -1) * (STAGE.jumpHorizontalSpeed * 1.25);
+    } else {
+      this.vx = 0;
+    }
     this.triggerSquash(0.72, 1.34);
     this.pushAfterimage();
     callbacks.onSuperJump(this);
@@ -287,8 +327,15 @@ export class Fighter {
       this.vx *= 0.35;
     }
 
-    if (move.heroFloat && !this.grounded) {
-      this.vy = Math.min(this.vy, move.heroFloat);
+    // No ar, NÃO sobe automaticamente no whiff (evita "fap-fap" infinito flutuando!):
+    // o herói cai normalmente pela gravidade para fazer jump-in combo, e só flutua
+    // ao CONECTAR golpes em um oponente que também está no ar (Air Rave)!
+    if (!this.grounded) {
+      this.airAttacksUsed++;
+      if (move.id === 'AIR_SP' && this.airFloatCount === 0) {
+        this.vy = Math.min(this.vy, -3.2);
+        this.airFloatCount++;
+      }
     }
 
     this.triggerSquash(1.16, 0.88);
@@ -335,6 +382,53 @@ export class Fighter {
       this.superMeter = Math.min(100, this.superMeter + 0.45);
     }
 
+    // Estado de Dash (pra frente pode cancelar em pulo ou golpe após 3 frames!)
+    if (this.state === 'DASH') {
+      this.dashFrames--;
+      const speed = this.dashForward ? STAGE.dashForwardSpeed : STAGE.dashBackSpeed;
+      const ease = 0.55 + 0.45 * (this.dashFrames / (this.dashForward ? 12 : 11));
+      this.vx = this.dashDir * speed * ease;
+      if (this.dashFrames % 3 === 0) this.pushAfterimage();
+
+      if (this.dashForward && this.stateFrame >= 3) {
+        // Dash cancelável em pulo / Super Jump ou ataque!
+        if (inp.up && this.grounded) {
+          if (input.consumeSuperJump() || opponent.y < STAGE.floorY - 95) {
+            this.startSuperJump(opponent, callbacks, inp);
+          } else {
+            this.vy = STAGE.jumpVelocity;
+            this.vx = this.dashDir * (STAGE.jumpHorizontalSpeed * 1.18);
+            this.state = 'JUMP';
+            this.stateFrame = 0;
+            this.airAttacksUsed = 0;
+            this.airFloatCount = 0;
+            this.triggerSquash(0.76, 1.28);
+            if (callbacks.onJump) callbacks.onJump(this);
+          }
+          return;
+        }
+        const dashAct = input.consumeBufferedAction(currentFrame, (act) => {
+          const candidate = this.resolveMove(act, inp);
+          return this.canStartMove(candidate);
+        });
+        if (dashAct) {
+          const move = this.resolveMove(dashAct, inp);
+          if (move) {
+            this.startMove(move, callbacks);
+            return;
+          }
+        }
+      }
+
+      this.applyPhysics(false, callbacks);
+      if (this.dashFrames <= 0 && this.grounded) {
+        this.state = 'IDLE';
+        this.stateFrame = 0;
+        this.vx *= 0.32;
+      }
+      return;
+    }
+
     // Estado de Rolamento/Esquiva KOF
     if (this.state === 'ROLL') {
       this.rollFrames--;
@@ -364,20 +458,24 @@ export class Fighter {
 
     // Cancelamento imediato de LAUNCHER -> SUPER JUMP apertando CIMA!
     if (this.state === 'ATTACK' && this.canSuperJumpCancel && inp.up && this.grounded) {
-      this.startSuperJump(opponent, callbacks);
+      input.consumeSuperJump();
+      this.startSuperJump(opponent, callbacks, inp);
       return;
     }
 
     // Tenta consumir ação do Input Buffer (10 frames)
     const bufferedAction = input.consumeBufferedAction(currentFrame, (act) => {
-      if (act === 'ROLL') {
+      if (act === 'ROLL' || act === 'DASH_L' || act === 'DASH_R') {
         return this.grounded && (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'CROUCH');
       }
       const candidate = this.resolveMove(act, inp);
       return this.canStartMove(candidate);
     });
 
-    if (bufferedAction === 'ROLL') {
+    if (bufferedAction === 'DASH_R' || bufferedAction === 'DASH_L') {
+      this.startDash(bufferedAction === 'DASH_R' ? 1 : -1, callbacks);
+      return;
+    } else if (bufferedAction === 'ROLL') {
       const dirX = inp.right ? 1 : inp.left ? -1 : this.facing;
       this.startRoll(dirX, callbacks);
       return;
@@ -423,15 +521,17 @@ export class Fighter {
     if (this.grounded) {
       this.isSuperJumping = false;
       if (inp.up && !inp.twoFingerGuard) {
-        // Se o dummy já estiver lá no alto, pular vira Super Jump automático para facilitar Air Rave!
-        if (opponent.y < STAGE.floorY - 95) {
-          this.startSuperJump(opponent, callbacks);
+        // Super Jump por comando MvC (↓ -> ↑ / giro no direcional) OU automático se o dummy já está no alto!
+        if (input.consumeSuperJump() || opponent.y < STAGE.floorY - 95) {
+          this.startSuperJump(opponent, callbacks, inp);
         } else {
           this.vy = STAGE.jumpVelocity;
           this.vx = inp.right ? STAGE.jumpHorizontalSpeed : inp.left ? -STAGE.jumpHorizontalSpeed : 0;
           this.state = 'JUMP';
           this.crouching = false;
           this.stateFrame = 0;
+          this.airAttacksUsed = 0;
+          this.airFloatCount = 0;
           this.triggerSquash(0.78, 1.26);
           if (callbacks.onJump) callbacks.onJump(this);
         }
@@ -657,12 +757,14 @@ export class Fighter {
           }
         }
         this.vy = 0;
+        this.airAttacksUsed = 0;
+        this.airFloatCount = 0;
         if (this.state === 'JUMP') {
           this.state = 'IDLE';
           this.isSuperJumping = false;
           this.stateFrame = 0;
         }
-        if (this.state !== 'WALK' && this.state !== 'ROLL') {
+        if (this.state !== 'WALK' && this.state !== 'ROLL' && this.state !== 'DASH') {
           this.vx *= STAGE.friction;
           if (Math.abs(this.vx) < 0.15) this.vx = 0;
         }

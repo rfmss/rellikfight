@@ -31,7 +31,20 @@ export class InputController {
 
     this.touchDir = 'N';
     this.dpadPointerId = null;
+    this.dpadStartX = 0;
+    this.dpadStartY = 0;
+    this.dpadStartAt = 0;
+    this.dpadSwipeFired = false;
     this.keys = new Set();
+
+    // Detecção de Dash (duplo toque ou swipe) e Super Jump MvC (↓ -> ↑ ou giro no direcional)
+    this.prevHorizDir = '';
+    this.lastHorizTapDir = '';
+    this.lastHorizTapAt = 0;
+    this.lastDashAt = 0;
+    this.prevWasUp = false;
+    this.lastDownAt = 0;
+    this.superJumpQueuedUntil = 0;
 
     // Defesa com 2 dedos na área livre + botão DEF/ROLAR do preset KOFAS
     this.freePointers = new Map();
@@ -140,6 +153,47 @@ export class InputController {
     return s;
   }
 
+  consumeSuperJump() {
+    if (performance.now() <= this.superJumpQueuedUntil) {
+      this.superJumpQueuedUntil = 0;
+      return true;
+    }
+    return false;
+  }
+
+  _trackDirectionGestures(nextDir) {
+    const now = performance.now();
+    const hasDown = nextDir.includes('D');
+    const hasUp = nextDir.includes('U');
+    const horiz = nextDir.includes('R') ? 'R' : nextDir.includes('L') ? 'L' : '';
+
+    // 1. Super Jump MvC: puxar/girar de baixo (D/DL/DR) para cima (U/UL/UR) em até 260ms
+    if (hasDown) {
+      this.lastDownAt = now;
+    }
+    if (hasUp && !this.prevWasUp && now - this.lastDownAt <= 260) {
+      this.superJumpQueuedUntil = now + 200;
+      this.lastDownAt = 0;
+      safeVibrate(16);
+    }
+    this.prevWasUp = hasUp;
+
+    // 2. Dash por duplo toque pra frente ou pra trás (→ → ou ← ← em até 270ms)
+    if (horiz && horiz !== this.prevHorizDir && !hasUp && !hasDown) {
+      if (horiz === this.lastHorizTapDir && now - this.lastHorizTapAt <= 270 && now - this.lastDashAt > 200) {
+        this._emit(horiz === 'R' ? 'DASH_R' : 'DASH_L');
+        this.lastDashAt = now;
+        this.lastHorizTapAt = 0;
+        this.lastHorizTapDir = '';
+        safeVibrate(14);
+      } else {
+        this.lastHorizTapDir = horiz;
+        this.lastHorizTapAt = now;
+      }
+    }
+    this.prevHorizDir = horiz;
+  }
+
   _bindDpad() {
     const updateFromPointer = (e) => {
       const rect = this.dpadZone.getBoundingClientRect();
@@ -185,6 +239,10 @@ export class InputController {
       this.sound.unlock();
       if (this.dpadPointerId !== null) return;
       this.dpadPointerId = e.pointerId;
+      this.dpadStartX = e.clientX;
+      this.dpadStartY = e.clientY;
+      this.dpadStartAt = performance.now();
+      this.dpadSwipeFired = false;
       this.dpadZone.setPointerCapture(e.pointerId);
       updateFromPointer(e);
     });
@@ -193,6 +251,24 @@ export class InputController {
       if (this.isEditing() || e.pointerId !== this.dpadPointerId) return;
       e.preventDefault();
       updateFromPointer(e);
+
+      // Deslizar rápido o dedo (swipe) no D-pad dispara Dash pra frente/trás!
+      if (!this.dpadSwipeFired) {
+        const dt = performance.now() - this.dpadStartAt;
+        const dx = e.clientX - this.dpadStartX;
+        const dy = e.clientY - this.dpadStartY;
+        const rect = this.dpadZone.getBoundingClientRect();
+        const threshold = Math.max(36, rect.width * 0.34);
+        if (dt <= 170 && Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.65) {
+          const now = performance.now();
+          if (now - this.lastDashAt > 220) {
+            this.dpadSwipeFired = true;
+            this.lastDashAt = now;
+            this._emit(dx > 0 ? 'DASH_R' : 'DASH_L');
+            safeVibrate(14);
+          }
+        }
+      }
     });
 
     const releaseDpad = (e) => {
@@ -213,6 +289,7 @@ export class InputController {
   _setTouchDir(nextDir) {
     if (nextDir === this.touchDir) return;
     this.touchDir = nextDir;
+    this._trackDirectionGestures(nextDir);
 
     if (CARDINALS.has(nextDir)) {
       safeVibrate(20);
@@ -321,7 +398,14 @@ export class InputController {
     window.addEventListener('pointerdown', (e) => {
       if (this.isEditing() || isInsideUI(e.target)) return;
       this.sound.unlock();
-      this.freePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startY: e.clientY });
+      this.freePointers.set(e.pointerId, {
+        x: e.clientX,
+        y: e.clientY,
+        startX: e.clientX,
+        startY: e.clientY,
+        startAt: performance.now(),
+        swiped: false
+      });
       recalc();
     });
 
@@ -330,6 +414,23 @@ export class InputController {
       if (!entry) return;
       entry.x = e.clientX;
       entry.y = e.clientY;
+
+      // Swipe rápido com 1 dedo livre na arena também dispara Dash!
+      if (!entry.swiped && this.freePointers.size === 1) {
+        const dt = performance.now() - entry.startAt;
+        const dx = entry.x - entry.startX;
+        const dy = entry.y - entry.startY;
+        if (dt <= 220 && Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+          const now = performance.now();
+          if (now - this.lastDashAt > 220) {
+            entry.swiped = true;
+            this.lastDashAt = now;
+            this._emit(dx > 0 ? 'DASH_R' : 'DASH_L');
+            safeVibrate(14);
+          }
+        }
+      }
+
       recalc();
     });
 
@@ -360,12 +461,14 @@ export class InputController {
       if (e.repeat || this.isEditing()) return;
       this.sound.unlock();
       this.keys.add(e.code);
+      this._trackDirectionGestures(this.peekDirection());
       const mapped = keyMap[e.code];
       if (mapped) this._emit(mapped);
     });
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      this._trackDirectionGestures(this.peekDirection());
     });
 
     window.addEventListener('blur', () => {

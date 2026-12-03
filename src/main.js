@@ -223,9 +223,12 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
       sound.playVoice(tier === 'heavy' ? 'voice_hurt_heavy' : 'voice_hurt_light', impactX);
     }
 
-    // No ar, mantemos o Herói flutuando junto com o Dummy (MvC2 Air Rave feel!)
-    if (hitSpec.heroFloat && !hero.grounded) {
-      hero.vy = Math.min(hero.vy, hitSpec.heroFloat);
+    // No ar, mantemos o Herói flutuando APENAS se o Dummy também estiver no ar (Air Rave real!)
+    // Em jump-in contra oponente no chão, o herói pousa naturalmente para emendar o combo de chão!
+    if (hitSpec.heroFloat && !hero.grounded && !dummy.grounded && hero.airFloatCount < 5) {
+      const decay = 1 - hero.airFloatCount * 0.12;
+      hero.vy = Math.min(hero.vy, hitSpec.heroFloat * decay);
+      hero.airFloatCount++;
     }
 
     hero.superMeter = Math.min(100, hero.superMeter + (hitSpec.meterGain || 8));
@@ -243,7 +246,23 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
 
 const fighterCallbacks = {
   onStep: (fighter) => sound.playStep(fighter.x),
-  onDash: (fighter, forward) => sound.playDash(forward, fighter.x),
+  onDash: (fighter, forward) => {
+    sound.playDash(forward, fighter.x);
+    // Poeirinha na calçada ao dar Dash!
+    for (let i = 0; i < 4; i++) {
+      spawnParticle(
+        'dot',
+        fighter.x - fighter.dashDir * (14 + i * 8),
+        STAGE.floorY - 4 - Math.random() * 8,
+        -fighter.dashDir * (1.8 + Math.random() * 2.2),
+        -0.8 - Math.random() * 1.4,
+        6 + Math.random() * 3,
+        0,
+        '#f5e0b8',
+        12
+      );
+    }
+  },
   onJump: (fighter) => sound.playJump(fighter.x),
   onLand: (fighter, heavy) => sound.playLand(fighter.x, heavy),
   onKnockdown: (fighter) => sound.playKnockdown(fighter.x),

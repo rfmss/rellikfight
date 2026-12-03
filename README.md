@@ -6,7 +6,10 @@ Jogo de luta 2D leve, fluido e focado em *game feel* para Android (PWA em tela c
 - **Bíblia do Projeto:** [docs/BIBLIA.md](docs/BIBLIA.md)
 - **Roteiro de Vozes e Locução:** [docs/ROTEIRO-VOZES.md](docs/ROTEIRO-VOZES.md)
 
-## Destaques da v0.4
+## Destaques da v0.5
+- **Personagem Rosa "3 Bolas de Sinuca no Balão":** silhueta unificada super plástica sem contornos internos, com animação em **3 estados mínimos** (*The Animator's Survival Kit*: Antecipação/Inércia → Extremo/Smear → Assentamento).
+- **Camada Acetato "Teatrinho de Papel" (estilo Fiona Staples / *Saga*):** torcida verde e amarela à esquerda, torcida vermelha com estrela branca à direita e cachorro caramelo brasileiro ao fundo, com respiração sutil e 1 braço/rabo articulado.
+- **Dash, Super Jump MvC & Física Aérea Limpa:** duplo toque (`→→`/`←←`) ou swipe para Dash/Backdash com som; giro `↓ → ↑` para Super Jump a qualquer momento; *jump-in* aéreo que pousa naturalmente para emendar combo no chão (adeus flutuação infinita!).
 - **Engenharia de Áudio Arcade Zero-GC:** 29 SFX reais CC0 1.0 (Kenney Impact / RPG / Sci-Fi / Interface) em `.ogg` **Mono** (~180 KB no total), pool fixo de 12 canais com *panning* espacial pela posição na arena, Limiter (`DynamicsCompressorNode`) no Master Bus (`SFX 0.75 / BGM 0.45`), *Audio Ducking* automático e slots prontos para vozes/locução.
 - **Motor Zero-GC ("Carrega tudo e reutiliza"):** pools fixos de partículas/projéteis, cenário estático Brazilcore Barzinho (WebP 71 KB) + bolinha giratória no pulo, zero `ctx.clip()`, zero gradientes no canvas/UI e pausa automática em background para máxima estabilidade no Chrome Android.
 - **Editor Livre de Controles (`EDITAR`):** arraste o D-pad e cada botão individualmente, ajuste tamanho e opacidade, e alterne com 1 toque entre os presets **ARCADE MvC2** e **KOF ALLSTAR**.

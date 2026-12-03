@@ -17,6 +17,8 @@ export const STAGE = {
   jumpVelocity: -18.8,
   superJumpVelocity: -23.8,
   jumpHorizontalSpeed: 6.1,
+  dashForwardSpeed: 13.8,
+  dashBackSpeed: 11.6,
   rollSpeed: 10.5,
   friction: 0.82
 };
