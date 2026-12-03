@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Rellik Fight</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Moldura central: 70% de largura (15% preto de cada lado) com cantos arredondados -->
+    <div id="arena-viewport" class="arena-viewport" aria-label="Arena Rellik Fight">
+      <canvas id="game-canvas"></canvas>
+      <!-- Indicador visual sutil de defesa com 2 dedos -->
+      <div id="two-finger-badge" class="two-finger-badge" aria-hidden="true">DEFESA 2 DEDOS</div>
+    </div>
+
+    <!-- Barra superior ultra-discreta para treino e ajustes rápidos -->
+    <header class="top-utility-bar" aria-label="Opções de treino">
+      <div class="utility-group utility-left">
+        <span class="brand-pill">RELLIK</span>
+        <button id="btn-dummy-mode" class="util-btn" type="button" title="Alternar comportamento do Dummy">
+          DUMMY: <strong id="dummy-mode-label">MISTO</strong>
+        </button>
+      </div>
+      <div class="utility-group utility-right">
+        <button id="btn-hitbox" class="util-btn" type="button" aria-pressed="false" title="Mostrar Hitboxes e Frame Data">BOX</button>
+        <button id="btn-sound" class="util-btn active" type="button" aria-pressed="true" title="Ligar/Desligar Som">SOM</button>
+        <button id="btn-fullscreen" class="util-btn" type="button" title="Tela Cheia Paisagem">TELA</button>
+      </div>
+    </header>
+
+    <!-- Camada de Controles ocupando toda a largura (ancorados nas bordas pretas, avançando suave na arena) -->
+    <div id="controls-layer" class="controls-layer" aria-label="Controles de luta">
+      <!-- ESQUERDA: D-pad estilo Super Nintendo com háptica diferenciada -->
+      <div id="dpad-zone" class="dpad-zone" role="application" aria-label="Direcional SNES">
+        <div id="snes-dpad" class="snes-dpad">
+          <div class="dpad-ring"></div>
+          <div class="dpad-cross-v"></div>
+          <div class="dpad-cross-h"></div>
+          <div class="dpad-arm dpad-up" data-dir="U"><span class="dpad-tri"></span></div>
+          <div class="dpad-arm dpad-down" data-dir="D"><span class="dpad-tri"></span></div>
+          <div class="dpad-arm dpad-left" data-dir="L"><span class="dpad-tri"></span></div>
+          <div class="dpad-arm dpad-right" data-dir="R"><span class="dpad-tri"></span></div>
+          <div class="dpad-center">
+            <div id="dpad-thumb-dot" class="dpad-thumb-dot"></div>
+          </div>
+          <!-- Pequenos indicadores discretos de diagonal -->
+          <span class="diag-dot diag-ul" data-diag="UL"></span>
+          <span class="diag-dot diag-ur" data-diag="UR"></span>
+          <span class="diag-dot diag-dl" data-diag="DL"></span>
+          <span class="diag-dot diag-dr" data-diag="DR"></span>
+        </div>
+      </div>
+
+      <!-- DIREITA: 6 botões (2x3) + trilho de deslize SP -> Coringa para SUPER -->
+      <div id="action-cluster" class="action-cluster">
+        <!-- Trilho visual de deslize para SUPER (acende quando a barra está cheia) -->
+        <div id="super-rail" class="super-rail" aria-hidden="true">
+          <span class="rail-arrow">▼</span>
+          <span class="rail-label">SUPER</span>
+        </div>
+
+        <!-- Linha de cima: Soco Fraco, Soco Forte, Especial (Hadouken) -->
+        <div class="btn-row btn-row-top">
+          <button class="fight-btn btn-lp" data-action="LP" type="button">
+            <span class="btn-code">LP</span>
+            <span class="btn-sub">SOCO</span>
+          </button>
+          <button class="fight-btn btn-hp" data-action="HP" type="button">
+            <span class="btn-code">HP</span>
+            <span class="btn-sub">FORTE</span>
+          </button>
+          <button id="btn-sp" class="fight-btn btn-sp" data-action="SP" type="button">
+            <span class="btn-code">SP</span>
+            <span class="btn-sub">ESPECIAL</span>
+          </button>
+        </div>
+
+        <!-- Linha de baixo: Chute Fraco, Chute Forte, Coringa (Auto-Combo / destino do Super) -->
+        <div class="btn-row btn-row-bottom">
+          <button class="fight-btn btn-lk" data-action="LK" type="button">
+            <span class="btn-code">LK</span>
+            <span class="btn-sub">CHUTE</span>
+          </button>
+          <button class="fight-btn btn-hk" data-action="HK" type="button">
+            <span class="btn-code">HK</span>
+            <span class="btn-sub">FORTE</span>
+          </button>
+          <button id="btn-wild" class="fight-btn btn-wild" data-action="WILD" type="button" aria-pressed="false">
+            <span class="btn-code">⚡</span>
+            <span id="wild-sub" class="btn-sub">AUTO</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Aviso suave caso o celular esteja em pé (retrato) -->
+    <div id="portrait-guard" class="portrait-guard" hidden>
+      <div class="portrait-card">
+        <div class="rotate-icon">📱↻</div>
+        <h2>Gire o celular para Paisagem</h2>
+        <p>O <strong>Rellik Fight</strong> foi desenhado para jogar na horizontal com D-pad SNES + 6 botões.</p>
+        <button id="btn-dismiss-portrait" class="portrait-btn" type="button">Jogar assim mesmo</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
