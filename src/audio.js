@@ -1,12 +1,32 @@
-// Rellik Fight v0.2 — Áudio Procedural Zero-Leak (1 único NoiseBuffer reutilizado + cap de vozes + Drama Hyper)
+// Rellik Fight v0.3 — Motor de Áudio Profissional com Samples Reais CC0 (Kenney Impact / RPG / Sci-Fi)
+// Carrega e decodifica cada sample UMA ÚNICA VEZ em AudioBuffer na memória e reutiliza sempre (Zero-GC!)
+
+const SFX_MANIFEST = {
+  hitLight1: './assets/sfx/hit_light_1.ogg',
+  hitLight2: './assets/sfx/hit_light_2.ogg',
+  hitMedium: './assets/sfx/hit_medium.ogg',
+  hitHeavy1: './assets/sfx/hit_heavy_1.ogg',
+  hitHeavy2: './assets/sfx/hit_heavy_2.ogg',
+  groundSlam: './assets/sfx/ground_slam.ogg',
+  block: './assets/sfx/block.ogg',
+  whiffLight: './assets/sfx/whiff_light.ogg',
+  whiffHeavy: './assets/sfx/whiff_heavy.ogg',
+  launcher: './assets/sfx/launcher.ogg',
+  hadouken: './assets/sfx/hadouken.ogg',
+  hyperBeam: './assets/sfx/hyper_beam.ogg',
+  hyperFinish: './assets/sfx/hyper_finish.ogg'
+};
 
 export class SoundFX {
   constructor() {
     this.ctx = null;
-    this.noiseBuffer = null;
+    this.masterGain = null;
+    this.buffers = Object.create(null);
+    this.loadingStarted = false;
     this.enabled = true;
     this.activeVoices = 0;
-    this.maxVoices = 6;
+    this.maxVoices = 10;
+    this.hitToggle = 0;
   }
 
   unlock() {
@@ -15,209 +35,136 @@ export class SoundFX {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
-      this._buildSharedNoiseBuffer();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = 0.9;
+      this.masterGain.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (!this.loadingStarted) {
+      this.loadingStarted = true;
+      this._preloadAll();
+    }
   }
 
-  _buildSharedNoiseBuffer() {
-    if (!this.ctx || this.noiseBuffer) return;
-    // Pré-aloca 1 único buffer de 120ms e reutiliza para sempre (ZERO vazamento no Chrome Android)
-    const len = Math.floor(this.ctx.sampleRate * 0.12);
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  _preloadAll() {
+    if (!this.ctx) return;
+    const keys = Object.keys(SFX_MANIFEST);
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const url = SFX_MANIFEST[key];
+      fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((arr) => (arr && this.ctx ? this.ctx.decodeAudioData(arr) : null))
+        .then((decoded) => {
+          if (decoded) this.buffers[key] = decoded;
+        })
+        .catch(() => {
+          // Navegador sem suporte a OGG ou offline antes do cache: degrada silenciosamente sem erro
+        });
     }
-    this.noiseBuffer = buf;
   }
 
   setEnabled(value) {
     this.enabled = Boolean(value);
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setValueAtTime(this.enabled ? 0.9 : 0, this.ctx.currentTime);
+    }
   }
 
-  _trackVoice(node, extraNodes) {
+  _playSample(key, { volume = 0.8, rate = 1.0, jitter = 0.05, delay = 0 } = {}) {
+    if (!this.enabled || !this.ctx || !this.masterGain) return false;
+    const buf = this.buffers[key];
+    if (!buf || this.activeVoices >= this.maxVoices) return false;
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const pitchJitter = jitter > 0 ? 1 + (Math.random() * 2 - 1) * jitter : 1;
+    src.playbackRate.value = Math.max(0.5, Math.min(2.0, rate * pitchJitter));
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = volume;
+
+    src.connect(gain);
+    gain.connect(this.masterGain);
+
     this.activeVoices++;
-    node.onended = () => {
+    src.onended = () => {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
       try {
-        node.disconnect();
-        if (extraNodes) {
-          for (let i = 0; i < extraNodes.length; i++) extraNodes[i].disconnect();
-        }
+        src.disconnect();
+        gain.disconnect();
       } catch (_) {}
     };
-  }
 
-  _canPlay() {
-    return this.enabled && this.ctx && this.activeVoices < this.maxVoices;
+    const startAt = delay > 0 ? this.ctx.currentTime + delay : this.ctx.currentTime;
+    src.start(startAt);
+    return true;
   }
 
   playWhiff(heavy = false) {
-    if (!this._canPlay()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(heavy ? 250 : 380, now);
-    osc.frequency.exponentialRampToValueAtTime(heavy ? 78 : 130, now + (heavy ? 0.1 : 0.065));
-    gain.gain.setValueAtTime(0.075, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.11 : 0.07));
-    osc.connect(gain).connect(this.ctx.destination);
-    this._trackVoice(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.12);
+    this._playSample(heavy ? 'whiffHeavy' : 'whiffLight', {
+      volume: heavy ? 0.48 : 0.36,
+      rate: heavy ? 0.96 : 1.12,
+      jitter: 0.07
+    });
   }
 
-  playHit(heavy = false) {
-    if (!this._canPlay()) return;
-    const now = this.ctx.currentTime;
+  playHit(strength = 'light') {
+    // Suporta chamada antiga playHit(boolean) e nova playHit('light'|'medium'|'heavy')
+    const tier = strength === true ? 'heavy' : strength === false ? 'light' : strength;
+    this.hitToggle = (this.hitToggle + 1) % 2;
 
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = heavy ? 'sawtooth' : 'square';
-    osc.frequency.setValueAtTime(heavy ? 210 : 280, now);
-    osc.frequency.exponentialRampToValueAtTime(44, now + (heavy ? 0.15 : 0.085));
-    gain.gain.setValueAtTime(heavy ? 0.2 : 0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.16 : 0.095));
-    osc.connect(gain).connect(this.ctx.destination);
-    this._trackVoice(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.17);
-
-    // Reutiliza o único NoiseBuffer pré-gerado
-    if (this.noiseBuffer && this.activeVoices < this.maxVoices) {
-      const noise = this.ctx.createBufferSource();
-      noise.buffer = this.noiseBuffer;
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.value = heavy ? 950 : 1650;
-      const nGain = this.ctx.createGain();
-      nGain.gain.setValueAtTime(heavy ? 0.22 : 0.13, now);
-      nGain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.085 : 0.045));
-      noise.connect(filter).connect(nGain).connect(this.ctx.destination);
-      this._trackVoice(noise, [filter, nGain]);
-      noise.start(now, 0, heavy ? 0.09 : 0.05);
+    if (tier === 'heavy') {
+      const key = this.hitToggle === 0 ? 'hitHeavy1' : 'hitHeavy2';
+      this._playSample(key, { volume: 0.96, rate: 0.95, jitter: 0.06 });
+      // Micro-camada seca para estalo de impacto arcade
+      this._playSample('hitLight1', { volume: 0.35, rate: 1.24, jitter: 0.05 });
+    } else if (tier === 'medium') {
+      this._playSample('hitMedium', { volume: 0.85, rate: 1.0, jitter: 0.06 });
+    } else {
+      const key = this.hitToggle === 0 ? 'hitLight1' : 'hitLight2';
+      this._playSample(key, { volume: 0.72, rate: 1.12, jitter: 0.07 });
     }
-  }
-
-  playLauncher() {
-    if (!this._canPlay()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(170, now);
-    osc.frequency.exponentialRampToValueAtTime(760, now + 0.18);
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-    osc.connect(gain).connect(this.ctx.destination);
-    this._trackVoice(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.21);
-  }
-
-  playSuperJump() {
-    if (!this._canPlay()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(920, now + 0.15);
-    gain.gain.setValueAtTime(0.11, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-    osc.connect(gain).connect(this.ctx.destination);
-    this._trackVoice(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.17);
   }
 
   playBlock() {
-    if (!this._canPlay()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(540, now);
-    osc.frequency.exponentialRampToValueAtTime(185, now + 0.06);
-    gain.gain.setValueAtTime(0.13, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-    osc.connect(gain).connect(this.ctx.destination);
-    this._trackVoice(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.07);
+    this._playSample('block', { volume: 0.76, rate: 1.14, jitter: 0.06 });
+  }
+
+  playLauncher() {
+    this._playSample('hitHeavy1', { volume: 0.88, rate: 1.04, jitter: 0.04 });
+    this._playSample('launcher', { volume: 0.72, rate: 1.18, jitter: 0.04 });
+  }
+
+  playSuperJump() {
+    this._playSample('launcher', { volume: 0.52, rate: 1.48, jitter: 0.05 });
+    this._playSample('whiffHeavy', { volume: 0.44, rate: 1.22, jitter: 0.05 });
+  }
+
+  playGroundSlam() {
+    this._playSample('groundSlam', { volume: 0.96, rate: 0.92, jitter: 0.05 });
+    this._playSample('hitHeavy2', { volume: 0.55, rate: 0.82, jitter: 0.04 });
   }
 
   playHadouken() {
-    if (!this._canPlay()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(210, now);
-    osc.frequency.exponentialRampToValueAtTime(660, now + 0.12);
-    osc.frequency.exponentialRampToValueAtTime(280, now + 0.22);
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-    osc.connect(gain).connect(this.ctx.destination);
-    this._trackVoice(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.25);
+    this._playSample('hadouken', { volume: 0.78, rate: 1.08, jitter: 0.04 });
+    this._playSample('whiffHeavy', { volume: 0.4, rate: 0.9, jitter: 0.04 });
   }
 
-  // Drama estilo Marvel vs. Capcom 2: sirene + fanfarra + impacto de entrada do Hyper!
   playHyperDrama() {
-    if (!this.enabled || !this.ctx) return;
-    const now = this.ctx.currentTime;
+    // Entrada dramática de Hyper: descarga pesada + corte seco
+    this._playSample('hyperBeam', { volume: 0.88, rate: 0.96, jitter: 0.02 });
+    this._playSample('launcher', { volume: 0.65, rate: 0.82, jitter: 0.02, delay: 0.04 });
+  }
 
-    // 1. Subida dramática (Hyper Flash Sting)
-    const sweep = this.ctx.createOscillator();
-    const sGain = this.ctx.createGain();
-    sweep.type = 'sawtooth';
-    sweep.frequency.setValueAtTime(180, now);
-    sweep.frequency.exponentialRampToValueAtTime(1180, now + 0.22);
-    sweep.frequency.exponentialRampToValueAtTime(520, now + 0.44);
-    sGain.gain.setValueAtTime(0.16, now);
-    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
-    sweep.connect(sGain).connect(this.ctx.destination);
-    this._trackVoice(sweep, [sGain]);
-    sweep.start(now);
-    sweep.stop(now + 0.47);
-
-    // 2. Acorde metálico arcade ("HYPER COMBO!")
-    const chord = [440, 659.25, 880];
-    for (let i = 0; i < chord.length; i++) {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'square';
-      const t = now + 0.05 + i * 0.045;
-      osc.frequency.setValueAtTime(chord[i], t);
-      osc.frequency.exponentialRampToValueAtTime(chord[i] * 1.25, t + 0.34);
-      gain.gain.setValueAtTime(0.08, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-      osc.connect(gain).connect(this.ctx.destination);
-      this._trackVoice(osc, [gain]);
-      osc.start(t);
-      osc.stop(t + 0.37);
-    }
+  playHyperFinish() {
+    this._playSample('hyperFinish', { volume: 0.98, rate: 0.95, jitter: 0.02 });
+    this._playSample('hitHeavy1', { volume: 0.85, rate: 0.78, jitter: 0.02 });
   }
 
   playToggle(on) {
-    if (!this._canPlay()) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(on ? 520 : 420, now);
-    osc.frequency.exponentialRampToValueAtTime(on ? 780 : 280, now + 0.07);
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-    osc.connect(gain).connect(this.ctx.destination);
-    this._trackVoice(osc, [gain]);
-    osc.start(now);
-    osc.stop(now + 0.085);
+    this._playSample('block', { volume: 0.28, rate: on ? 1.55 : 1.22, jitter: 0.02 });
   }
 }

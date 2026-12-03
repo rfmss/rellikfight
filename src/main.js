@@ -201,8 +201,12 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
       sound.playLauncher();
       hero.canSuperJumpCancel = true;
       state.launcherHintTimer = 48;
+    } else if (hitSpec.isHyperFinish) {
+      sound.playHyperFinish();
     } else {
-      sound.playHit(heavy);
+      const dmg = hitSpec.damage || 0;
+      const tier = heavy ? 'heavy' : dmg >= 48 ? 'medium' : 'light';
+      sound.playHit(tier);
     }
 
     // No ar, mantemos o Herói flutuando junto com o Dummy (MvC2 Air Rave feel!)
@@ -243,7 +247,7 @@ const fighterCallbacks = {
     }
   },
   onGroundBounce: (fighter) => {
-    sound.playHit(true);
+    sound.playGroundSlam();
     state.shakeFrames = 11;
     state.shakeStrength = 9;
     spawnImpact(fighter.x, STAGE.floorY - 12, false, true);
@@ -349,7 +353,8 @@ function stepSimulation() {
           knockdown: isLastHyperHit,
           meterGain: p.isSuper ? 0 : 8,
           hitHeight: 'mid',
-          isSuper: p.isSuper
+          isSuper: p.isSuper,
+          isHyperFinish: isLastHyperHit
         },
         p.x,
         p.y,

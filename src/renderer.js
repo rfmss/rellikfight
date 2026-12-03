@@ -1,6 +1,14 @@
-// Rellik Fight v0.2 — Renderizador Zero-GC, Zero-Clip, Zero-Gradiente + Câmera Vertical Air Rave + Hyper Background MvC2
+// Rellik Fight v0.3 — Renderizador Zero-GC + Cenário Estático Brazilcore Barzinho + Elementos Vivos Leves + Hyper Drama
 
 import { PALETTE, STAGE } from './constants.js';
+
+// Posições normalizadas das lampadinhas no varal do toldo de assets/stage-barzinho.webp
+const BAR_BULBS = [
+  [0.106, 0.518], [0.134, 0.525], [0.163, 0.514], [0.204, 0.522],
+  [0.244, 0.515], [0.281, 0.524], [0.304, 0.516], [0.335, 0.506],
+  [0.362, 0.512], [0.388, 0.508], [0.486, 0.515], [0.514, 0.528],
+  [0.542, 0.534], [0.576, 0.541]
+];
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w * 0.5, h * 0.5);
@@ -222,6 +230,14 @@ export class GameRenderer {
     this.camZoom = 1;
     this.shakeX = 0;
     this.shakeY = 0;
+
+    // Cenário estático Brazilcore (carrega UMA ÚNICA VEZ em textura estática -> economia máxima de RAM/CPU!)
+    this.stageImg = new Image();
+    this.stageImgReady = false;
+    this.stageImg.onload = () => {
+      this.stageImgReady = true;
+    };
+    this.stageImg.src = './assets/stage-barzinho.webp';
   }
 
   resize() {
@@ -280,9 +296,9 @@ export class GameRenderer {
     ctx.translate(-STAGE.width * 0.5 - camOffsetX, -STAGE.height * 0.5 - camOffsetY);
 
     if (state.hyperBgTimer <= 0) {
-      this._drawStage(ctx, state.tick, camOffsetX);
+      this._drawStage(ctx, state, camOffsetX);
     } else {
-      // Mantém apenas o deck estilizado em alto-contraste durante o Hyper para referência de chão!
+      // Mantém apenas o meio-fio/calçada estilizado em alto-contraste durante o Hyper para referência de chão!
       this._drawHyperDeck(ctx);
     }
 
@@ -320,95 +336,159 @@ export class GameRenderer {
     this._drawHUD(ctx, cw, ch, state);
   }
 
-  _drawStage(ctx, tick, camOffset) {
-    // Céu em faixas 100% chapadas (zero gradientes! inclusive céu alto para Air Rave!)
-    ctx.fillStyle = PALETTE.skyHigh;
-    ctx.fillRect(-160, -440, STAGE.width + 320, 320);
-    ctx.fillStyle = PALETTE.skyBand1;
-    ctx.fillRect(-160, -120, STAGE.width + 320, 175);
-    ctx.fillStyle = PALETTE.skyBand2;
-    ctx.fillRect(-160, 55, STAGE.width + 320, 105);
-    ctx.fillStyle = PALETTE.skyBand3;
-    ctx.fillRect(-160, 160, STAGE.width + 320, 75);
-    ctx.fillStyle = PALETTE.skyBand4;
-    ctx.fillRect(-160, 235, STAGE.width + 320, 62);
+  _drawStage(ctx, state, camOffset) {
+    const tick = state.tick;
+    const stageX = -110;
+    const stageY = -120;
+    const stageW = 1060;
+    const stageH = 592;
 
-    // Sol chapado em 2 anéis
-    const sunX = STAGE.width * 0.72 - camOffset * 0.14;
-    ctx.fillStyle = PALETTE.sunRing;
-    ctx.beginPath();
-    ctx.arc(sunX, 108, 56, 0, Math.PI * 2);
+    // 1. Extensão do céu alto para Air Rave (emenda sem costura com o topo #54cbbe da imagem do barzinho!)
+    ctx.fillStyle = '#0d4e66';
+    ctx.fillRect(-180, -460, STAGE.width + 360, 145);
+    ctx.fillStyle = '#187c94';
+    ctx.fillRect(-180, -315, STAGE.width + 360, 100);
+    ctx.fillStyle = '#31aeb4';
+    ctx.fillRect(-180, -215, STAGE.width + 360, 62);
+    ctx.fillStyle = '#54cbbe';
+    ctx.fillRect(-180, -153, STAGE.width + 360, 46);
+
+    // Nuvens altas no céu do Air Rave (movimento suave, zero peso!)
+    ctx.fillStyle = '#e8f9e4';
+    const highCloudX1 = ((160 + tick * 0.14 - camOffset * 0.2) % (STAGE.width + 300)) - 150;
+    const highCloudX2 = ((560 + tick * 0.1 - camOffset * 0.2) % (STAGE.width + 300)) - 150;
+    drawRoundedRect(ctx, highCloudX1, -245, 165, 28, 14);
     ctx.fill();
-    ctx.fillStyle = PALETTE.sunDisk;
-    ctx.beginPath();
-    ctx.arc(sunX, 108, 40, 0, Math.PI * 2);
+    drawRoundedRect(ctx, highCloudX2, -172, 130, 22, 11);
     ctx.fill();
 
-    // Nuvens chapadas em duas camadas (baixa e ALTA para quando subir no Air Rave!)
-    ctx.fillStyle = PALETTE.cloud;
-    const clouds = [
-      { x: 120, y: 82, w: 124, h: 24 },
-      { x: 420, y: 58, w: 152, h: 26 },
-      { x: 690, y: 104, w: 112, h: 22 },
-      { x: 210, y: -74, w: 160, h: 28 },
-      { x: 560, y: -135, w: 140, h: 26 },
-      { x: 340, y: -225, w: 180, h: 30 }
-    ];
-    for (let i = 0; i < clouds.length; i++) {
-      const c = clouds[i];
-      const cx = ((c.x + tick * (0.07 + (i % 3) * 0.03) - camOffset * 0.22) % (STAGE.width + 260)) - 130;
-      drawRoundedRect(ctx, cx, c.y, c.w, c.h, c.h * 0.5);
+    // 2. Imagem estática única do Barzinho Brazilcore (1 único drawImage -> levíssimo em RAM e GPU!)
+    if (this.stageImgReady) {
+      ctx.drawImage(this.stageImg, stageX, stageY, stageW, stageH);
+      // Asfalto seguro abaixo do meio-fio durante tremidas de câmera
+      ctx.fillStyle = '#484c52';
+      ctx.fillRect(-180, stageY + stageH - 2, STAGE.width + 360, 120);
+    } else {
+      // Fallback imediato antes de terminar o 1º frame de carregamento
+      ctx.fillStyle = '#54cbbe';
+      ctx.fillRect(-160, -120, STAGE.width + 320, 440);
+      ctx.fillStyle = '#d9b587';
+      ctx.fillRect(-160, 320, STAGE.width + 320, 110);
+      ctx.fillStyle = '#f2c14e';
+      ctx.fillRect(-160, 430, STAGE.width + 320, 24);
+    }
+
+    // 3. ELEMENTO VIVO #1: Varal de lâmpadas (gambiarra) do barzinho piscando quente!
+    for (let i = 0; i < BAR_BULBS.length; i++) {
+      const bx = stageX + stageW * BAR_BULBS[i][0];
+      const by = stageY + stageH * BAR_BULBS[i][1];
+      const pulse = 0.45 + 0.55 * Math.sin(tick * 0.08 + i * 0.85);
+      ctx.fillStyle = pulse > 0.65 ? '#fff5b0' : '#ffcf54';
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.2 + pulse * 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Ilhotas distantes chapadas
-    ctx.fillStyle = PALETTE.islandFar;
-    ctx.beginPath();
-    ctx.moveTo(-140, 294);
-    ctx.quadraticCurveTo(60 - camOffset * 0.34, 218, 220 - camOffset * 0.34, 294);
-    ctx.quadraticCurveTo(430 - camOffset * 0.34, 242, 575 - camOffset * 0.34, 294);
-    ctx.quadraticCurveTo(740 - camOffset * 0.34, 206, 980 - camOffset * 0.34, 294);
-    ctx.closePath();
-    ctx.fill();
-
-    // Oceano azul-petróleo em camadas chapadas
-    ctx.fillStyle = PALETTE.seaMid;
-    ctx.fillRect(-160, 286, STAGE.width + 320, 74);
-    ctx.fillStyle = PALETTE.seaDeep;
-    ctx.fillRect(-160, 358, STAGE.width + 320, 180);
-
-    // Ondas chapadas
-    ctx.fillStyle = PALETTE.seaWave;
-    for (let i = 0; i < 6; i++) {
-      const wy = 300 + i * 16;
-      const wx = 40 + ((i * 155 + Math.sin(tick * 0.03 + i) * 18) % 680) - camOffset * 0.5;
-      drawRoundedRect(ctx, wx, wy, 88 + (i % 3) * 30, 5, 2.5);
+    // 4. ELEMENTO VIVO #2: Bem-te-vi amarelo cruzando lá no alto do céu de vez em quando
+    const birdCycle = (tick * 1.35) % 1650;
+    if (birdCycle < 1050) {
+      const birdX = -90 + birdCycle;
+      const birdY = 26 + Math.sin(tick * 0.12) * 8;
+      const wing = Math.sin(tick * 0.42) * 6;
+      ctx.strokeStyle = '#221324';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(birdX - 8, birdY - wing);
+      ctx.lineTo(birdX, birdY);
+      ctx.lineTo(birdX + 8, birdY - wing);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd633';
+      ctx.beginPath();
+      ctx.arc(birdX, birdY + 1, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Deck amarelo vibrante
-    const deckX = 30;
-    const deckY = STAGE.floorY - 12;
-    const deckW = STAGE.width - 60;
+    // 5. ELEMENTO VIVO #3: Cachorrinho Caramelo raiz assistindo a briga na calçada do fundo!
+    this._drawCarameloDog(ctx, 646, 368, tick, state.dummy.y < STAGE.floorY - 70 || state.shakeFrames > 0);
+  }
 
-    ctx.fillStyle = PALETTE.deckTrim;
-    drawRoundedRect(ctx, deckX - 4, deckY + 12, deckW + 8, 54, 20);
+  _drawCarameloDog(ctx, x, y, tick, excited) {
+    const hop = excited ? Math.abs(Math.sin(tick * 0.42)) * 10 : 0;
+    const wag = Math.sin(tick * (excited ? 0.55 : 0.18)) * 7;
+    const blink = tick % 180 > 172;
+
+    ctx.save();
+    ctx.translate(x, y - hop);
+
+    // Sombra no chão
+    ctx.fillStyle = 'rgba(30, 20, 15, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, hop + 2, 16, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = PALETTE.deckTop;
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 4;
-    drawRoundedRect(ctx, deckX, deckY, deckW, 38, 16);
+    // Rabinho abanando
+    ctx.strokeStyle = '#221324';
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(10, -10);
+    ctx.lineTo(18 + wag * 0.4, -20 + wag * 0.3);
+    ctx.stroke();
+    ctx.strokeStyle = '#d88c3a';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+
+    // Corpo sentado caramelo chapado
+    ctx.fillStyle = '#d88c3a';
+    ctx.strokeStyle = '#221324';
+    ctx.lineWidth = 2.6;
+    drawRoundedRect(ctx, -12, -24, 24, 24, 10);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = PALETTE.deckShade;
-    drawRoundedRect(ctx, deckX + 4, deckY + 22, deckW - 8, 14, 10);
+    // Peitinho creme
+    ctx.fillStyle = '#f2c785';
+    ctx.beginPath();
+    ctx.ellipse(-4, -10, 6, 8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#c48d22';
-    drawRoundedRect(ctx, STAGE.width * 0.5 - 4, deckY + 5, 8, 26, 4);
+    // Cabeça virada pra luta (olha pra cima no Air Rave!)
+    ctx.save();
+    ctx.translate(-7, -27);
+    ctx.rotate(excited ? 0.24 : 0);
+    ctx.fillStyle = '#d88c3a';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+
+    // Focinho
+    ctx.fillStyle = '#f2c785';
+    ctx.beginPath();
+    ctx.ellipse(-7, 2, 5.5, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#221324';
+    ctx.beginPath();
+    ctx.arc(-10.5, 1, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orelha caidinha caramelo
+    ctx.fillStyle = '#b56a20';
+    drawRoundedRect(ctx, 2, -5, 6, 11, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // Olhinho (pisca de vez em quando)
+    if (!blink) {
+      ctx.fillStyle = '#221324';
+      ctx.beginPath();
+      ctx.arc(-3.5, -2.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
   }
 
   // === HYPER BACKGROUND DRAMÁTICO (TROCA TOTAL DE FUNDO ESTILO MvC2!) ===
