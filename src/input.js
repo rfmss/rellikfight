@@ -5,6 +5,26 @@ import { INPUT_BUFFER_FRAMES } from './constants.js';
 const CARDINALS = new Set(['U', 'D', 'L', 'R']);
 const DIAGONALS = new Set(['UL', 'UR', 'DL', 'DR']);
 
+/**
+ * Mapeamento angular calibrado para jogo de luta no polegar esquerdo (360°):
+ * - Diagonais superiores UL e UR generosas (50° cada) para pular pra trás / pra frente sem falhar!
+ * - Neutro Cima (U) focado (36°), Agachar (D) e Defesa (L/DL) firmes.
+ */
+export function resolveDpadDirection(dx, dy, width) {
+  const dist = Math.hypot(dx, dy);
+  if (dist < width * 0.11) return 'N';
+
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+  if (deg >= 338 || deg < 22) return 'R';
+  if (deg >= 22 && deg < 66) return 'DR';
+  if (deg >= 66 && deg < 114) return 'D';
+  if (deg >= 114 && deg < 158) return 'DL';
+  if (deg >= 158 && deg < 202) return 'L';
+  if (deg >= 202 && deg < 252) return 'UL';
+  if (deg >= 252 && deg < 288) return 'U';
+  return 'UR';
+}
+
 let lastVibrateTs = 0;
 function safeVibrate(pattern) {
   const now = performance.now();
@@ -40,10 +60,10 @@ export class InputController {
     // Detecção de Dash (duplo toque ou swipe) e Super Jump MvC (↓ -> ↑ ou giro no direcional)
     this.prevHorizDir = '';
     this.lastHorizTapDir = '';
-    this.lastHorizTapAt = 0;
-    this.lastDashAt = 0;
+    this.lastHorizTapAt = -1000;
+    this.lastDashAt = -1000;
     this.prevWasUp = false;
-    this.lastDownAt = 0;
+    this.lastDownAt = -1000;
     this.superJumpQueuedUntil = 0;
 
     // Defesa com 2 dedos na área livre + botão DEF/ROLAR do preset KOFAS
@@ -218,17 +238,7 @@ export class InputController {
         return;
       }
 
-      const deg = ((angle * 180) / Math.PI + 360) % 360;
-      let dir = 'N';
-      if (deg >= 334 || deg < 26) dir = 'R';
-      else if (deg >= 26 && deg < 64) dir = 'DR';
-      else if (deg >= 64 && deg < 116) dir = 'D';
-      else if (deg >= 116 && deg < 154) dir = 'DL';
-      else if (deg >= 154 && deg < 206) dir = 'L';
-      else if (deg >= 206 && deg < 244) dir = 'UL';
-      else if (deg >= 244 && deg < 296) dir = 'U';
-      else dir = 'UR';
-
+      const dir = resolveDpadDirection(dx, dy, rect.width);
       this._setTouchDir(dir);
     };
 
@@ -252,16 +262,23 @@ export class InputController {
       e.preventDefault();
       updateFromPointer(e);
 
-      // Deslizar rápido o dedo (swipe) no D-pad dispara Dash pra frente/trás!
-      if (!this.dpadSwipeFired) {
+      // Deslizar rápido o dedo (swipe) no D-pad dispara Dash APENAS em movimento puramente horizontal
+      // que termina claramente no lado correspondente do D-pad (nunca ao subir de L -> UL para pular pra trás!)
+      if (!this.dpadSwipeFired && (this.touchDir === 'R' || this.touchDir === 'L')) {
         const dt = performance.now() - this.dpadStartAt;
         const dx = e.clientX - this.dpadStartX;
         const dy = e.clientY - this.dpadStartY;
         const rect = this.dpadZone.getBoundingClientRect();
-        const threshold = Math.max(36, rect.width * 0.34);
-        if (dt <= 170 && Math.abs(dx) >= threshold && Math.abs(dx) > Math.abs(dy) * 1.65) {
+        const cx = rect.left + rect.width * 0.5;
+        const threshold = Math.max(38, rect.width * 0.36);
+        const horizontalClean = Math.abs(dy) < Math.abs(dx) * 0.42 && dy > -18;
+        const matchesSide =
+          (dx > 0 && this.touchDir === 'R' && e.clientX > cx + rect.width * 0.16) ||
+          (dx < 0 && this.touchDir === 'L' && e.clientX < cx - rect.width * 0.16);
+
+        if (dt <= 165 && Math.abs(dx) >= threshold && horizontalClean && matchesSide) {
           const now = performance.now();
-          if (now - this.lastDashAt > 220) {
+          if (now - this.lastDashAt > 240) {
             this.dpadSwipeFired = true;
             this.lastDashAt = now;
             this._emit(dx > 0 ? 'DASH_R' : 'DASH_L');
@@ -312,12 +329,14 @@ export class InputController {
 
     buttons.forEach((btn) => {
       const action = btn.dataset.action;
+      const activePointers = new Set();
 
       btn.addEventListener('pointerdown', (e) => {
         if (this.isEditing()) return;
         e.preventDefault();
         e.stopPropagation();
         this.sound.unlock();
+        activePointers.add(e.pointerId);
         btn.classList.add('pressed');
 
         // No preset KOF ALLSTAR, o botão LK vira DEF/ROLAR (toque = Rolamento KOF, segurar = Guarda!)
@@ -335,8 +354,15 @@ export class InputController {
         safeVibrate(action === 'SUPER' ? 28 : 10);
       });
 
-      const releaseBtn = () => {
-        btn.classList.remove('pressed');
+      const releaseBtn = (e) => {
+        if (e && e.pointerId !== undefined) {
+          activePointers.delete(e.pointerId);
+        } else {
+          activePointers.clear();
+        }
+        if (activePointers.size === 0) {
+          btn.classList.remove('pressed');
+        }
         if (action === 'LK' && this.preset === 'kofas') {
           this.holdGuard = false;
           if (this.lkHoldTimer !== null) {
@@ -350,7 +376,7 @@ export class InputController {
       btn.addEventListener('pointerup', releaseBtn);
       btn.addEventListener('pointercancel', releaseBtn);
       btn.addEventListener('pointerleave', (e) => {
-        if (e.buttons === 0) releaseBtn();
+        if (activePointers.has(e.pointerId)) releaseBtn(e);
       });
     });
   }
