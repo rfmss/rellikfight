@@ -36,6 +36,7 @@ export class Fighter {
     this.canSuperJumpCancelTimer = 0;
     this.isSuperJumping = false;
     this.pendingGroundBounce = false;
+    this.airSuspendFrames = 0;
     this.airAttacksUsed = 0;
     this.airFloatCount = 0;
 
@@ -794,7 +795,12 @@ export class Fighter {
     this.y += this.vy;
 
     if (!this.grounded) {
-      this.vy += useJuggleGravity ? STAGE.juggleGravity : STAGE.gravity;
+      if (this.airSuspendFrames > 0) {
+        this.airSuspendFrames--;
+        this.vy *= 0.12;
+      } else {
+        this.vy += useJuggleGravity ? STAGE.juggleGravity : STAGE.gravity;
+      }
     }
 
     // Teto do céu alto

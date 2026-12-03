@@ -341,6 +341,12 @@ const fighterCallbacks = {
     state.superBannerTimer = 64;
     state.shakeFrames = 18;
     state.shakeStrength = 9;
+    // Dá um "respiro" dramático no ar: suspende a queda do Biro durante a carga do Especial aéreo!
+    if (!fighter.grounded || !dummy.grounded) {
+      dummy.airSuspendFrames = (move.startup || 10) + 8;
+      dummy.vy = Math.min(dummy.vy, 0) * 0.2;
+      dummy.stunFrames = Math.max(dummy.stunFrames, 36);
+    }
     triggerTableShake(1.15, 24);
     sound.playHyperDrama(fighter ? fighter.x : STAGE.width * 0.5);
   },
@@ -449,9 +455,14 @@ function stepSimulation() {
     if (hero.moveFrame < m.startup) {
       beamState.phase = 'charge';
       beamState.progress = hero.moveFrame / m.startup;
-      // Vórtice de sucção já na carga: puxa o Biro suavemente pra frente do Tral!
+      // Vórtice de sucção já na carga: puxa o Biro suavemente pra frente e alinha a altura no ar!
       const pullTargetX = Math.max(STAGE.leftWall, Math.min(STAGE.rightWall, hero.x + hero.facing * b.pullDist));
-      dummy.x += (pullTargetX - dummy.x) * 0.12;
+      dummy.x += (pullTargetX - dummy.x) * 0.14;
+      if (!hero.grounded || !dummy.grounded) {
+        const pullTargetY = Math.min(STAGE.floorY, hero.y - 4);
+        dummy.y += (pullTargetY - dummy.y) * 0.18;
+        dummy.vy = 0;
+      }
       if (state.tick % 2 === 0) {
         const ang = Math.random() * Math.PI * 2;
         spawnParticle('star4', beamState.x + Math.cos(ang) * 76, beamState.y + Math.sin(ang) * 56, -Math.cos(ang) * 7, -Math.sin(ang) * 5, 9, ang, '#f7c33c', 10);
