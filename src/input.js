@@ -215,10 +215,7 @@ export class InputController {
   }
 
   consumeSuperJump() {
-    if (performance.now() <= this.superJumpQueuedUntil) {
-      this.superJumpQueuedUntil = 0;
-      return true;
-    }
+    // Opção A: Super Pulo exclusivo pós-Launcher (zero mega pulo acidental no neutro!)
     return false;
   }
 
@@ -228,18 +225,7 @@ export class InputController {
     const hasUp = nextDir.includes('U');
     const horiz = nextDir.includes('R') ? 'R' : nextDir.includes('L') ? 'L' : '';
 
-    // 1. Super Jump MvC: puxar/girar de baixo (D/DL/DR) para cima (U/UL/UR) em até 260ms
-    if (hasDown) {
-      this.lastDownAt = now;
-    }
-    if (hasUp && !this.prevWasUp && now - this.lastDownAt <= 260) {
-      this.superJumpQueuedUntil = now + 200;
-      this.lastDownAt = 0;
-      this._vibrate('dpad', 16);
-    }
-    this.prevWasUp = hasUp;
-
-    // 2. Dash por duplo toque pra frente ou pra trás (→ → ou ← ← em até 270ms)
+    // Dash por duplo toque pra frente ou pra trás (→ → ou ← ← em até 270ms)
     if (horiz && horiz !== this.prevHorizDir && !hasUp && !hasDown) {
       if (horiz === this.lastHorizTapDir && now - this.lastHorizTapAt <= 270 && now - this.lastDashAt > 200) {
         this._emit(horiz === 'R' ? 'DASH_R' : 'DASH_L');

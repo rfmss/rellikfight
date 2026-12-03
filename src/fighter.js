@@ -294,6 +294,7 @@ export class Fighter {
     this.state = 'JUMP';
     this.currentMove = null;
     this.canSuperJumpCancel = false;
+    this.canSuperJumpCancelTimer = 0;
     this.isSuperJumping = true;
     this.crouching = false;
     this.stateFrame = 0;
@@ -301,26 +302,16 @@ export class Fighter {
     this.airFloatCount = 0;
     this.vy = STAGE.superJumpVelocity;
 
-    // Respeita SEMPRE se o jogador está segurando pra trás (pular pra trás NUNCA joga pra frente!)
+    // Perseguição limpa pós-Launcher: alinha horizontalmente sem foguete exagerado!
     const holdingBack = inp && ((this.facing === 1 && inp.left) || (this.facing === -1 && inp.right));
-    const oppAirborne = !opponent.grounded && opponent.y < STAGE.floorY - 35;
-
     if (holdingBack) {
-      this.vx = -this.facing * (STAGE.jumpHorizontalSpeed * 1.12);
-    } else if (oppAirborne) {
-      // Oponente no alto: acompanha com magnetismo suave estilo MvC2 Air Rave!
+      this.vx = -this.facing * STAGE.jumpHorizontalSpeed;
+    } else {
       const targetX = opponent.x - this.facing * 46;
       const dx = targetX - this.x;
-      this.vx = Math.max(-10.5, Math.min(10.5, dx * 0.11));
-      if (opponent.y < this.y - 80) {
-        this.vy = STAGE.superJumpVelocity * 1.08;
-      }
-    } else if (inp && (inp.right || inp.left)) {
-      this.vx = (inp.right ? 1 : -1) * (STAGE.jumpHorizontalSpeed * 1.25);
-    } else {
-      this.vx = 0;
+      this.vx = Math.max(-9.5, Math.min(9.5, dx * 0.10));
     }
-    this.triggerSquash(0.72, 1.34);
+    this.triggerSquash(0.74, 1.30);
     this.pushAfterimage();
     callbacks.onSuperJump(this);
   }
@@ -435,23 +426,19 @@ export class Fighter {
       if (this.dashFrames % 3 === 0) this.pushAfterimage();
 
       if (this.dashForward && this.stateFrame >= 3) {
-        // Dash cancelável em pulo / Super Jump ou ataque (respeita direção se puxar pra trás!)
+        // Dash cancelável em pulo normal limpo (sem mega pulo acidental!)
         if (inp.up && this.grounded) {
           const wantBack = (this.facing === 1 && inp.left) || (this.facing === -1 && inp.right);
-          if (!wantBack && (input.consumeSuperJump() || (!opponent.grounded && opponent.y < STAGE.floorY - 45))) {
-            this.startSuperJump(opponent, callbacks, inp);
-          } else {
-            this.vy = STAGE.jumpVelocity;
-            this.vx = wantBack
-              ? -this.facing * STAGE.jumpHorizontalSpeed
-              : this.dashDir * (STAGE.jumpHorizontalSpeed * 1.18);
-            this.state = 'JUMP';
-            this.stateFrame = 0;
-            this.airAttacksUsed = 0;
-            this.airFloatCount = 0;
-            this.triggerSquash(0.76, 1.28);
-            if (callbacks.onJump) callbacks.onJump(this);
-          }
+          this.vy = STAGE.jumpVelocity;
+          this.vx = wantBack
+            ? -this.facing * STAGE.jumpHorizontalSpeed
+            : this.dashDir * (STAGE.jumpHorizontalSpeed * 1.12);
+          this.state = 'JUMP';
+          this.stateFrame = 0;
+          this.airAttacksUsed = 0;
+          this.airFloatCount = 0;
+          this.triggerSquash(0.76, 1.28);
+          if (callbacks.onJump) callbacks.onJump(this);
           return;
         }
         const dashAct = input.consumeBufferedAction(currentFrame, (act) => {
@@ -509,6 +496,7 @@ export class Fighter {
       this.canSuperJumpCancel = false;
       this.canSuperJumpCancelTimer = 0;
       this.startSuperJump(opponent, callbacks, inp);
+      this.applyPhysics(true, callbacks); // Sai do chão já no frame 0 para não resetar isSuperJumping!
       return;
     }
 
@@ -580,23 +568,17 @@ export class Fighter {
     if (this.grounded) {
       this.isSuperJumping = false;
       if (inp.up && !inp.twoFingerGuard) {
-        const oppAirborne = !opponent.grounded && opponent.y < STAGE.floorY - 40;
-        const explicitSuperJump = input.consumeSuperJump();
-        // Pular segurando pra trás respeita 100% a direção pra trás!
-        // Super Jump de perseguição só ativa se o Biro está NO AR e o jogador NÃO está recuando!
-        if (explicitSuperJump || (!holdingBack && oppAirborne)) {
-          this.startSuperJump(opponent, callbacks, inp);
-        } else {
-          this.vy = STAGE.jumpVelocity;
-          this.vx = inp.right ? STAGE.jumpHorizontalSpeed : inp.left ? -STAGE.jumpHorizontalSpeed : 0;
-          this.state = 'JUMP';
-          this.crouching = false;
-          this.stateFrame = 0;
-          this.airAttacksUsed = 0;
-          this.airFloatCount = 0;
-          this.triggerSquash(0.78, 1.26);
-          if (callbacks.onJump) callbacks.onJump(this);
-        }
+        // Opção A: no neutro, SEMPRE pulo normal limpo e previsível (~170px)!
+        // (Super Pulo só dispara após acertar o Launcher ↓+HP / HK acima!)
+        this.vy = STAGE.jumpVelocity;
+        this.vx = inp.right ? STAGE.jumpHorizontalSpeed : inp.left ? -STAGE.jumpHorizontalSpeed : 0;
+        this.state = 'JUMP';
+        this.crouching = false;
+        this.stateFrame = 0;
+        this.airAttacksUsed = 0;
+        this.airFloatCount = 0;
+        this.triggerSquash(0.78, 1.26);
+        if (callbacks.onJump) callbacks.onJump(this);
       } else if (inp.down || (inp.twoFingerGuard && inp.twoFingerCrouch)) {
         this.state = 'CROUCH';
         this.crouching = true;
@@ -628,23 +610,20 @@ export class Fighter {
         else if (inp.right) this.vx = STAGE.jumpHorizontalSpeed;
       }
 
-      // Micro-controle aéreo + homing suave no Super Jump (NUNCA puxa pra frente se o jogador segura pra trás!)
+      // Micro-controle aéreo no Super Jump pós-Launcher (sem empuxo extra de foguete!)
       if (this.isSuperJumping) {
         if (this.stateFrame % 4 === 0 && this.vy < 0) this.pushAfterimage();
-        if (inp.right) this.vx = Math.min(9.0, this.vx + 0.45);
-        if (inp.left) this.vx = Math.max(-9.0, this.vx - 0.45);
-        if (!holdingBack && !opponent.grounded && (opponent.state === 'HITSTUN' || opponent.state === 'KNOCKDOWN')) {
+        if (inp.right) this.vx = Math.min(8.5, this.vx + 0.42);
+        if (inp.left) this.vx = Math.max(-8.5, this.vx - 0.42);
+        if (!holdingBack && !opponent.grounded && opponent.state === 'HITSTUN') {
           const desiredX = opponent.x - this.facing * 46;
-          this.vx += Math.max(-1.1, Math.min(1.1, (desiredX - this.x) * 0.05));
-          if (this.vy < 3 && opponent.y < this.y - 28) {
-            this.vy -= 0.45;
-          }
+          this.vx += Math.max(-0.9, Math.min(0.9, (desiredX - this.x) * 0.045));
         }
       }
     }
 
-    // Usa juggleGravity na subida do Super Jump (mesma gravidade do Biro -> alcança 100% fácil!)
-    const useLightAirGravity = this.isSuperJumping && (this.vy < 4 || !opponent.grounded);
+    // Gravidade leve APENAS na subida do Super Jump (vy < 0); na descida cai com gravidade normal firme!
+    const useLightAirGravity = this.isSuperJumping && this.vy < 0;
     this.applyPhysics(useLightAirGravity, callbacks);
   }
 
