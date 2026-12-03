@@ -1,50 +1,48 @@
-// Rellik Fight — Controle Mobile (D-pad SNES Háptico + 6 Botões + Deslize SP->Coringa + Defesa 2 Dedos) + Teclado
+// Rellik Fight v0.2 — Entrada Tátil Zero-Latência (D-pad SNES Háptico Throttled + 6 Botões / KOFAS + Defesa 2 Dedos + Teclado)
 
 import { INPUT_BUFFER_FRAMES } from './constants.js';
 
 const CARDINALS = new Set(['U', 'D', 'L', 'R']);
 const DIAGONALS = new Set(['UL', 'UR', 'DL', 'DR']);
 
+let lastVibrateTs = 0;
 function safeVibrate(pattern) {
+  const now = performance.now();
+  if (now - lastVibrateTs < 24) return; // Evita enfileirar IPC do vibrador no Android
+  lastVibrateTs = now;
   if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
     try {
       navigator.vibrate(pattern);
-    } catch (_) {
-      // Alguns navegadores ignoram sem permissão
-    }
+    } catch (_) {}
   }
 }
 
 export class InputController {
-  constructor({ dpadZone, actionCluster, arenaViewport, twoFingerBadge, sound, getSuperReady, onAutoComboChange }) {
+  constructor({ dpadZone, controlsLayer, arenaViewport, twoFingerBadge, sound, isEditing }) {
     this.dpadZone = dpadZone;
-    this.actionCluster = actionCluster;
+    this.controlsLayer = controlsLayer;
     this.arenaViewport = arenaViewport;
     this.twoFingerBadge = twoFingerBadge;
     this.sound = sound;
-    this.getSuperReady = getSuperReady;
-    this.onAutoComboChange = onAutoComboChange;
+    this.isEditing = isEditing;
 
-    // Estado direcional combinado (Touch + Teclado)
+    this.preset = 'arcade'; // 'arcade' | 'kofas'
+    this.autoChainToggle = false;
+
     this.touchDir = 'N';
     this.dpadPointerId = null;
     this.keys = new Set();
 
-    // Defesa com 2 dedos fora dos controles
+    // Defesa com 2 dedos na área livre + botão DEF/ROLAR do preset KOFAS
     this.freePointers = new Map();
     this.twoFingerGuard = false;
     this.twoFingerCrouch = false;
+    this.holdGuard = false;
+    this.lkHoldTimer = null;
 
-    // Estado do botão Coringa (Auto-Combo)
-    this.autoCombo = false;
-
-    // Controle do gesto SP (Hadouken) -> deslize para baixo -> Coringa (SUPER)
-    this.spSlide = null;
-
-    // Fila de eventos de ação com Input Buffer (expira após INPUT_BUFFER_FRAMES)
+    // Input Buffer pré-alocado/enxuto
     this.buffer = [];
 
-    // Referências visuais do D-pad e botões
     this.dpadArms = {
       U: dpadZone.querySelector('[data-dir="U"]'),
       D: dpadZone.querySelector('[data-dir="D"]'),
@@ -58,14 +56,40 @@ export class InputController {
       DR: dpadZone.querySelector('[data-diag="DR"]')
     };
     this.thumbDot = document.getElementById('dpad-thumb-dot');
-    this.btnSp = document.getElementById('btn-sp');
-    this.btnWild = document.getElementById('btn-wild');
-    this.wildSub = document.getElementById('wild-sub');
+    this.btnSuper = document.getElementById('btn-super');
+
+    // Estado reutilizável (Zero-GC por frame!)
+    this._stateObj = {
+      dir: 'N',
+      up: false,
+      down: false,
+      left: false,
+      right: false,
+      twoFingerGuard: false,
+      twoFingerCrouch: false,
+      holdGuard: false,
+      autoChain: false
+    };
 
     this._bindDpad();
     this._bindActionButtons();
     this._bindTwoFingerGuard();
     this._bindKeyboard();
+  }
+
+  setPreset(preset) {
+    this.preset = preset === 'kofas' ? 'kofas' : 'arcade';
+    this.holdGuard = false;
+  }
+
+  setAutoChain(enabled) {
+    this.autoChainToggle = Boolean(enabled);
+  }
+
+  updateSuperReadyUI(isReady) {
+    if (this.btnSuper) {
+      this.btnSuper.classList.toggle('super-ready', Boolean(isReady));
+    }
   }
 
   enqueueAction(action, frame) {
@@ -74,12 +98,16 @@ export class InputController {
   }
 
   consumeBufferedAction(currentFrame, predicate) {
-    // Limpa entradas expiradas
-    this.buffer = this.buffer.filter((item) => currentFrame - item.frame <= INPUT_BUFFER_FRAMES);
+    for (let i = this.buffer.length - 1; i >= 0; i--) {
+      if (currentFrame - this.buffer[i].frame > INPUT_BUFFER_FRAMES) {
+        this.buffer.splice(i, 1);
+      }
+    }
     for (let i = 0; i < this.buffer.length; i++) {
       if (predicate(this.buffer[i].action)) {
-        const [item] = this.buffer.splice(i, 1);
-        return item.action;
+        const action = this.buffer[i].action;
+        this.buffer.splice(i, 1);
+        return action;
       }
     }
     return null;
@@ -87,12 +115,10 @@ export class InputController {
 
   peekDirection() {
     if (this.touchDir !== 'N') return this.touchDir;
-
     const up = this.keys.has('KeyW') || this.keys.has('ArrowUp');
     const down = this.keys.has('KeyS') || this.keys.has('ArrowDown');
     const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
     const right = this.keys.has('KeyD') || this.keys.has('ArrowRight');
-
     const v = up && !down ? 'U' : down && !up ? 'D' : '';
     const h = left && !right ? 'L' : right && !left ? 'R' : '';
     return (v + h) || 'N';
@@ -101,46 +127,30 @@ export class InputController {
   getState() {
     const dir = this.peekDirection();
     const keyGuard = this.keys.has('Space');
-    return {
-      dir,
-      up: dir.includes('U'),
-      down: dir.includes('D'),
-      left: dir.includes('L'),
-      right: dir.includes('R'),
-      twoFingerGuard: this.twoFingerGuard || keyGuard,
-      twoFingerCrouch: this.twoFingerCrouch || (keyGuard && dir.includes('D')),
-      autoCombo: this.autoCombo
-    };
+    const s = this._stateObj;
+    s.dir = dir;
+    s.up = dir.includes('U');
+    s.down = dir.includes('D');
+    s.left = dir.includes('L');
+    s.right = dir.includes('R');
+    s.twoFingerGuard = this.twoFingerGuard || keyGuard;
+    s.twoFingerCrouch = this.twoFingerCrouch || (keyGuard && s.down);
+    s.holdGuard = this.holdGuard;
+    s.autoChain = this.autoChainToggle || this.preset === 'kofas';
+    return s;
   }
 
-  setAutoCombo(next) {
-    this.autoCombo = Boolean(next);
-    this.btnWild.classList.toggle('auto-on', this.autoCombo);
-    this.btnWild.setAttribute('aria-pressed', String(this.autoCombo));
-    this.wildSub.textContent = this.autoCombo ? 'AUTO ON' : 'AUTO';
-    this.sound.playToggle(this.autoCombo);
-    if (this.onAutoComboChange) this.onAutoComboChange(this.autoCombo);
-  }
-
-  updateSuperReadyUI(isReady) {
-    this.actionCluster.classList.toggle('super-ready', Boolean(isReady));
-  }
-
-  // =========================================================
-  // 1. D-PAD SNES COM VIBRAÇÃO DIFERENCIADA (20ms vs 7ms)
-  // =========================================================
   _bindDpad() {
     const updateFromPointer = (e) => {
       const rect = this.dpadZone.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
       const dx = e.clientX - cx;
       const dy = e.clientY - cy;
       const maxR = rect.width * 0.44;
       const dist = Math.hypot(dx, dy);
 
-      // Move o indicador central acompanhando suavemente o polegar
-      const clampedR = Math.min(dist, maxR * 0.36);
+      const clampedR = Math.min(dist, maxR * 0.34);
       const angle = Math.atan2(dy, dx);
       if (this.thumbDot) {
         const tx = dist > 4 ? Math.cos(angle) * clampedR : 0;
@@ -149,13 +159,11 @@ export class InputController {
         this.thumbDot.classList.toggle('active', dist > rect.width * 0.11);
       }
 
-      // Zona morta central para neutro firme
       if (dist < rect.width * 0.11) {
         this._setTouchDir('N');
         return;
       }
 
-      // Quantização em 8 direções com viés leve nos 4 cardeais (segurança estilo SNES)
       const deg = ((angle * 180) / Math.PI + 360) % 360;
       let dir = 'N';
       if (deg >= 334 || deg < 26) dir = 'R';
@@ -171,6 +179,7 @@ export class InputController {
     };
 
     this.dpadZone.addEventListener('pointerdown', (e) => {
+      if (this.isEditing()) return;
       e.preventDefault();
       e.stopPropagation();
       this.sound.unlock();
@@ -181,7 +190,7 @@ export class InputController {
     });
 
     this.dpadZone.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.dpadPointerId) return;
+      if (this.isEditing() || e.pointerId !== this.dpadPointerId) return;
       e.preventDefault();
       updateFromPointer(e);
     });
@@ -205,14 +214,12 @@ export class InputController {
     if (nextDir === this.touchDir) return;
     this.touchDir = nextDir;
 
-    // Vibração háptica diferenciada: forte nos cardeais, bem suave nas diagonais
     if (CARDINALS.has(nextDir)) {
       safeVibrate(20);
     } else if (DIAGONALS.has(nextDir)) {
-      safeVibrate(7);
+      safeVibrate(8);
     }
 
-    // Atualiza visual do D-pad SNES
     this.dpadArms.U.classList.toggle('active', nextDir.includes('U'));
     this.dpadArms.D.classList.toggle('active', nextDir.includes('D'));
     this.dpadArms.L.classList.toggle('active', nextDir.includes('L'));
@@ -223,127 +230,69 @@ export class InputController {
     });
   }
 
-  // =========================================================
-  // 2. SEIS BOTÕES À DIREITA + DESLIZE SP -> CORINGA (SUPER)
-  // =========================================================
   _bindActionButtons() {
-    const buttons = this.actionCluster.querySelectorAll('.fight-btn');
+    const buttons = this.controlsLayer.querySelectorAll('.fight-btn');
 
     buttons.forEach((btn) => {
       const action = btn.dataset.action;
 
       btn.addEventListener('pointerdown', (e) => {
+        if (this.isEditing()) return;
         e.preventDefault();
         e.stopPropagation();
         this.sound.unlock();
         btn.classList.add('pressed');
 
-        // Golpes normais: latência ZERO no pointerdown
-        if (action === 'LP' || action === 'HP' || action === 'LK' || action === 'HK') {
-          this._emit(action);
+        // No preset KOF ALLSTAR, o botão LK vira DEF/ROLAR (toque = Rolamento KOF, segurar = Guarda!)
+        if (action === 'LK' && this.preset === 'kofas') {
+          this.holdGuard = true;
+          this.lkHoldTimer = window.setTimeout(() => {
+            this.lkHoldTimer = null;
+          }, 150);
           safeVibrate(10);
           return;
         }
 
-        // Coringa (toque direto): alterna Auto-Combo
-        if (action === 'WILD') {
-          this.setAutoCombo(!this.autoCombo);
-          safeVibrate(14);
-          return;
-        }
-
-        // Especial (SP / Hadouken) com detecção de deslize vertical até Coringa para SUPER
-        if (action === 'SP') {
-          btn.setPointerCapture(e.pointerId);
-          const superReady = this.getSuperReady();
-
-          if (!superReady) {
-            // Barra ainda não está cheia: Hadouken sai instantâneo (0ms atraso)
-            this._emit('SP');
-            safeVibrate(14);
-            return;
-          }
-
-          // Barra cheia: inicia micro-janela de 90ms para distinguir Hadouken vs Deslize SUPER
-          this.actionCluster.classList.add('super-dragging');
-          const timer = window.setTimeout(() => {
-            if (this.spSlide && !this.spSlide.resolved) {
-              this.spSlide.resolved = true;
-              this.actionCluster.classList.remove('super-dragging');
-              this._emit('SP');
-              safeVibrate(14);
-            }
-          }, 92);
-
-          this.spSlide = {
-            pointerId: e.pointerId,
-            startY: e.clientY,
-            timer,
-            resolved: false
-          };
-        }
+        // Todos os botões (inclusive SUPER!) com LATÊNCIA ZERO no pointerdown!
+        this._emit(action);
+        safeVibrate(action === 'SUPER' ? 28 : 10);
       });
 
-      if (action === 'SP') {
-        btn.addEventListener('pointermove', (e) => {
-          if (!this.spSlide || e.pointerId !== this.spSlide.pointerId || this.spSlide.resolved) return;
-          const dy = e.clientY - this.spSlide.startY;
-          const wildRect = this.btnWild.getBoundingClientRect();
-          const insideWild =
-            e.clientX >= wildRect.left - 18 &&
-            e.clientX <= wildRect.right + 18 &&
-            e.clientY >= wildRect.top - 10 &&
-            e.clientY <= wildRect.bottom + 24;
-
-          if (dy >= 24 || insideWild) {
-            window.clearTimeout(this.spSlide.timer);
-            this.spSlide.resolved = true;
-            this.actionCluster.classList.remove('super-dragging');
-            this.btnWild.classList.add('pressed');
-            window.setTimeout(() => this.btnWild.classList.remove('pressed'), 130);
-            this._emit('SUPER');
-            safeVibrate([16, 22, 34]);
-          }
-        });
-      }
-
-      const clearPressed = (e) => {
+      const releaseBtn = () => {
         btn.classList.remove('pressed');
-        if (action === 'SP' && this.spSlide && e.pointerId === this.spSlide.pointerId) {
-          window.clearTimeout(this.spSlide.timer);
-          if (!this.spSlide.resolved) {
-            this.spSlide.resolved = true;
-            this._emit('SP');
-            safeVibrate(14);
+        if (action === 'LK' && this.preset === 'kofas') {
+          this.holdGuard = false;
+          if (this.lkHoldTimer !== null) {
+            window.clearTimeout(this.lkHoldTimer);
+            this.lkHoldTimer = null;
+            this._emit('ROLL');
           }
-          this.actionCluster.classList.remove('super-dragging');
-          this.spSlide = null;
         }
       };
 
-      btn.addEventListener('pointerup', clearPressed);
-      btn.addEventListener('pointercancel', clearPressed);
+      btn.addEventListener('pointerup', releaseBtn);
+      btn.addEventListener('pointercancel', releaseBtn);
+      btn.addEventListener('pointerleave', (e) => {
+        if (e.buttons === 0) releaseBtn();
+      });
     });
   }
 
-  // =========================================================
-  // 3. DEFESA HÍBRIDA COM 2 DEDOS NA ÁREA LIVRE DA ARENA
-  // =========================================================
   _bindTwoFingerGuard() {
-    const isInsideControls = (target) => {
+    const isInsideUI = (target) => {
       if (!target || !target.closest) return false;
       return Boolean(
-        target.closest('#dpad-zone') ||
-        target.closest('#action-cluster') ||
+        target.closest('.hud-control') ||
         target.closest('.top-utility-bar') ||
+        target.closest('.hud-editor-panel') ||
         target.closest('.portrait-guard')
       );
     };
 
-    const recalcTwoFinger = () => {
+    const recalc = () => {
       const count = this.freePointers.size;
       const wasActive = this.twoFingerGuard;
-      this.twoFingerGuard = count >= 2;
+      this.twoFingerGuard = !this.isEditing() && count >= 2;
 
       if (this.twoFingerGuard) {
         let sumY = 0;
@@ -370,10 +319,10 @@ export class InputController {
     };
 
     window.addEventListener('pointerdown', (e) => {
-      if (isInsideControls(e.target)) return;
+      if (this.isEditing() || isInsideUI(e.target)) return;
       this.sound.unlock();
       this.freePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startY: e.clientY });
-      recalcTwoFinger();
+      recalc();
     });
 
     window.addEventListener('pointermove', (e) => {
@@ -381,22 +330,19 @@ export class InputController {
       if (!entry) return;
       entry.x = e.clientX;
       entry.y = e.clientY;
-      recalcTwoFinger();
+      recalc();
     });
 
     const removeFree = (e) => {
       if (!this.freePointers.has(e.pointerId)) return;
       this.freePointers.delete(e.pointerId);
-      recalcTwoFinger();
+      recalc();
     };
 
     window.addEventListener('pointerup', removeFree);
     window.addEventListener('pointercancel', removeFree);
   }
 
-  // =========================================================
-  // 4. SUPORTE A TECLADO (PC / TABLET COM TECLADO FÍSICO)
-  // =========================================================
   _bindKeyboard() {
     const keyMap = {
       KeyU: 'LP',
@@ -404,23 +350,18 @@ export class InputController {
       KeyO: 'SP',
       KeyJ: 'LK',
       KeyK: 'HK',
-      KeyP: 'SUPER'
+      KeyL: 'SUPER',
+      KeyP: 'SUPER',
+      ShiftLeft: 'ROLL',
+      ShiftRight: 'ROLL'
     };
 
     window.addEventListener('keydown', (e) => {
-      if (e.repeat) return;
+      if (e.repeat || this.isEditing()) return;
       this.sound.unlock();
       this.keys.add(e.code);
-
-      if (e.code === 'KeyL') {
-        this.setAutoCombo(!this.autoCombo);
-        return;
-      }
-
       const mapped = keyMap[e.code];
-      if (mapped) {
-        this._emit(mapped);
-      }
+      if (mapped) this._emit(mapped);
     });
 
     window.addEventListener('keyup', (e) => {
@@ -432,13 +373,12 @@ export class InputController {
       this.freePointers.clear();
       this.twoFingerGuard = false;
       this.twoFingerCrouch = false;
+      this.holdGuard = false;
       this._setTouchDir('N');
     });
   }
 
   _emit(action) {
-    if (this.onAction) {
-      this.onAction(action);
-    }
+    if (this.onAction) this.onAction(action);
   }
 }

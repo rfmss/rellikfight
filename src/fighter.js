@@ -1,4 +1,4 @@
-// Rellik Fight — Máquina de Estados dos Lutadores, Cancelamentos KI, Hitboxes e IA do Dummy
+// Rellik Fight v0.2 — Máquina de Estados Zero-GC, Combos MvC2 (LP->MP, LK->MK), Launcher + Air Rave e Rolamento KOF
 
 import { MOVES, STAGE } from './constants.js';
 
@@ -12,14 +12,14 @@ export class Fighter {
     this.y = STAGE.floorY;
     this.vx = 0;
     this.vy = 0;
-    this.facing = facing; // 1 = direita, -1 = esquerda
+    this.facing = facing;
 
     this.maxHp = 1000;
     this.hp = 1000;
     this.displayHp = 1000;
-    this.superMeter = isDummy ? 0 : 100; // Começa cheio no treino para testar o deslize SP -> Coringa logo de cara!
+    this.superMeter = isDummy ? 0 : 100;
 
-    this.state = 'IDLE'; // IDLE | WALK | CROUCH | JUMP | ATTACK | HITSTUN | BLOCKSTUN | KNOCKDOWN
+    this.state = 'IDLE'; // IDLE | WALK | CROUCH | JUMP | ROLL | ATTACK | HITSTUN | BLOCKSTUN | KNOCKDOWN
     this.stateFrame = 0;
     this.stunFrames = 0;
     this.crouching = false;
@@ -30,11 +30,22 @@ export class Fighter {
     this.moveHasHit = false;
     this.moveHitConnected = false;
     this.projectileSpawned = false;
+    this.canSuperJumpCancel = false;
+    this.isSuperJumping = false;
+    this.pendingGroundBounce = false;
 
-    // Estágio do Auto-Combo (estilo Killer Instinct: 1->2->3->4)
-    this.autoStage = 0;
+    // Rolamento KOF (rastro fantasma pré-alocado, zero-GC)
+    this.rollFrames = 0;
+    this.rollDir = 1;
+    this.afterimages = [
+      { active: false, x: 0, y: 0, facing: 1, alpha: 0 },
+      { active: false, x: 0, y: 0, facing: 1, alpha: 0 },
+      { active: false, x: 0, y: 0, facing: 1, alpha: 0 },
+      { active: false, x: 0, y: 0, facing: 1, alpha: 0 }
+    ];
+    this.afterimageCursor = 0;
 
-    // Squash & Stretch (fluidez Fall Guys)
+    // Squash & Stretch
     this.scaleX = 1;
     this.scaleY = 1;
     this.hitFlash = 0;
@@ -47,6 +58,11 @@ export class Fighter {
     this.dummyBlockTimer = 0;
     this.dummyCrouchBlock = false;
     this.regenDelay = 0;
+
+    // Retângulos pré-alocados (ZERO alocação de memória por frame!)
+    this._hurtbox = { x: 0, y: 0, w: 62, h: 146 };
+    this._pushbox = { x: 0, y: 0, w: 56, h: 120 };
+    this._activeHitbox = { x: 0, y: 0, w: 0, h: 0 };
   }
 
   get grounded() {
@@ -56,21 +72,19 @@ export class Fighter {
   get hurtbox() {
     const h = this.crouching ? 96 : this.state === 'KNOCKDOWN' ? 52 : 146;
     const w = this.state === 'KNOCKDOWN' ? 92 : 62;
-    return {
-      x: this.x - w / 2,
-      y: this.y - h,
-      w,
-      h
-    };
+    this._hurtbox.x = this.x - w * 0.5;
+    this._hurtbox.y = this.y - h;
+    this._hurtbox.w = w;
+    this._hurtbox.h = h;
+    return this._hurtbox;
   }
 
   get pushbox() {
-    return {
-      x: this.x - 28,
-      y: this.y - 120,
-      w: 56,
-      h: 120
-    };
+    this._pushbox.x = this.x - 28;
+    this._pushbox.y = this.y - 120;
+    this._pushbox.w = 56;
+    this._pushbox.h = 120;
+    return this._pushbox;
   }
 
   getActiveHitbox() {
@@ -80,13 +94,11 @@ export class Fighter {
     if (!inActive || this.moveHasHit) return null;
 
     const hb = m.hitbox;
-    const x = this.facing === 1 ? this.x + hb.x : this.x - hb.x - hb.w;
-    return {
-      x,
-      y: this.y + hb.y,
-      w: hb.w,
-      h: hb.h
-    };
+    this._activeHitbox.x = this.facing === 1 ? this.x + hb.x : this.x - hb.x - hb.w;
+    this._activeHitbox.y = this.y + hb.y;
+    this._activeHitbox.w = hb.w;
+    this._activeHitbox.h = hb.h;
+    return this._activeHitbox;
   }
 
   triggerSquash(sx, sy) {
@@ -94,8 +106,33 @@ export class Fighter {
     this.scaleY = sy;
   }
 
+  pushAfterimage() {
+    const slot = this.afterimages[this.afterimageCursor];
+    slot.active = true;
+    slot.x = this.x;
+    slot.y = this.y;
+    slot.facing = this.facing;
+    slot.alpha = 0.52;
+    this.afterimageCursor = (this.afterimageCursor + 1) % this.afterimages.length;
+  }
+
+  updateAfterimages() {
+    for (let i = 0; i < this.afterimages.length; i++) {
+      const a = this.afterimages[i];
+      if (!a.active) continue;
+      a.alpha -= 0.055;
+      if (a.alpha <= 0.02) a.active = false;
+    }
+  }
+
   faceOpponent(opponent) {
-    if (this.state === 'ATTACK' || this.state === 'HITSTUN' || this.state === 'BLOCKSTUN' || this.state === 'KNOCKDOWN') {
+    if (
+      this.state === 'ATTACK' ||
+      this.state === 'ROLL' ||
+      this.state === 'HITSTUN' ||
+      this.state === 'BLOCKSTUN' ||
+      this.state === 'KNOCKDOWN'
+    ) {
       return;
     }
     if (Math.abs(opponent.x - this.x) > 8) {
@@ -103,37 +140,78 @@ export class Fighter {
     }
   }
 
-  // Decide qual golpe iniciar considerando Auto-Combo, postura agachada, ar e Super
+  /**
+   * Resolução de golpes estilo Marvel vs. Capcom 2 + KOF Allstar:
+   * - LP 1º toque -> Soco Fraco | 2º toque em combo -> Soco Médio (MP)
+   * - LK 1º toque -> Chute Fraco | 2º toque em combo -> Chute Médio (MK)
+   * - ↓ + HP (ou HK) -> LAUNCHER que sobe o dummy lá pro céu!
+   * - No ar: AIR_LP -> AIR_MP -> AIR_LK -> AIR_MK -> AIR_HP/HK (Air Slam com quique!)
+   * - No modo KOF ALLSTAR (ou AUTO ligado): botão ATK encadeia automaticamente toda a Magic Series até o Launcher!
+   */
   resolveMove(action, inputState) {
     if (action === 'SUPER') {
-      if (this.superMeter >= 100 && this.grounded) return MOVES.SUPER;
-      return null;
+      return this.superMeter >= 100 ? MOVES.SUPER : null;
+    }
+
+    if (action === 'ROLL') {
+      return null; // Tratado separadamente como movimento de esquiva
     }
 
     if (action === 'SP') {
-      return this.grounded ? MOVES.SP : MOVES.AIR_ATTACK;
+      return this.grounded ? MOVES.SP : MOVES.AIR_SP;
     }
 
+    const inCombo = this.state === 'ATTACK' && this.currentMove && this.moveHitConnected;
+    const prevId = inCombo ? this.currentMove.id : '';
+
+    // === COMBATE NO AR (AIR RAVE!) ===
     if (!this.grounded) {
-      return MOVES.AIR_ATTACK;
-    }
-
-    // Modo AUTO-COMBO (Botão Coringa ligado): cadeia rítmica KI Opener -> Auto-Double -> Linker -> Ender
-    if (inputState.autoCombo && (action === 'LP' || action === 'HP' || action === 'LK' || action === 'HK')) {
-      if (this.state === 'ATTACK' && this.currentMove && this.moveHitConnected) {
-        if (this.currentMove.id === 'AUTO_1') return MOVES.AUTO_2;
-        if (this.currentMove.id === 'AUTO_2') return MOVES.AUTO_3;
-        if (this.currentMove.id === 'AUTO_3') return MOVES.AUTO_4;
+      if (inputState.autoChain && action === 'LP') {
+        if (prevId === 'AIR_LP') return MOVES.AIR_MP;
+        if (prevId === 'AIR_MP') return MOVES.AIR_LK;
+        if (prevId === 'AIR_LK') return MOVES.AIR_MK;
+        if (prevId === 'AIR_MK') return MOVES.AIR_HK;
+        return MOVES.AIR_LP;
       }
-      return MOVES.AUTO_1;
+
+      if (action === 'LP') {
+        return prevId === 'AIR_LP' ? MOVES.AIR_MP : MOVES.AIR_LP;
+      }
+      if (action === 'LK') {
+        return prevId === 'AIR_LK' ? MOVES.AIR_MK : MOVES.AIR_LK;
+      }
+      if (action === 'HP') return MOVES.AIR_HP;
+      if (action === 'HK') return MOVES.AIR_HK;
+      return MOVES.AIR_LP;
     }
 
-    // Normais agachados vs em pé
-    if (inputState.down) {
-      if (action === 'LP') return MOVES.CROUCH_LP;
-      if (action === 'HP') return MOVES.CROUCH_HP;
-      if (action === 'LK') return MOVES.CROUCH_LK;
-      if (action === 'HK') return MOVES.CROUCH_HK;
+    // === CADEIA RÍTMICA KOF ALLSTAR / AUTO (botão grande ATK) ===
+    if (inputState.autoChain && action === 'LP') {
+      if (prevId === 'LP' || prevId === 'CROUCH_LP') return MOVES.MP;
+      if (prevId === 'MP') return MOVES.LK;
+      if (prevId === 'LK' || prevId === 'CROUCH_LK') return MOVES.MK;
+      if (prevId === 'MK') return MOVES.HP;
+      if (prevId === 'HP') return MOVES.LAUNCHER;
+      return MOVES.LP;
+    }
+
+    // === MvC2 PURO: 2º TOQUE DE LP VIRA SOCO MÉDIO (MP), 2º TOQUE DE LK VIRA CHUTE MÉDIO (MK)! ===
+    if (action === 'LP') {
+      if (prevId === 'LP' || prevId === 'CROUCH_LP') return MOVES.MP;
+      return inputState.down ? MOVES.CROUCH_LP : MOVES.LP;
+    }
+
+    if (action === 'LK') {
+      if (prevId === 'LK' || prevId === 'CROUCH_LK') return MOVES.MK;
+      return inputState.down ? MOVES.CROUCH_LK : MOVES.LK;
+    }
+
+    if (action === 'HP') {
+      return inputState.down ? MOVES.LAUNCHER : MOVES.HP;
+    }
+
+    if (action === 'HK') {
+      return inputState.down ? MOVES.CROUCH_HK : MOVES.HK;
     }
 
     return MOVES[action] || null;
@@ -141,18 +219,51 @@ export class Fighter {
 
   canStartMove(move) {
     if (!move) return false;
-    if (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'CROUCH' || this.state === 'JUMP') {
+    if (
+      this.state === 'IDLE' ||
+      this.state === 'WALK' ||
+      this.state === 'CROUCH' ||
+      this.state === 'JUMP'
+    ) {
       return true;
     }
-    // Janela de cancelamento estilo Killer Instinct / Skullgirls
     if (this.state === 'ATTACK' && this.currentMove && this.moveHitConnected) {
       if (move.id === this.currentMove.id && this.moveFrame < this.currentMove.startup + this.currentMove.active) {
         return false;
       }
-      const cancels = this.currentMove.cancelInto || [];
-      return cancels.includes(move.id);
+      const cancels = this.currentMove.cancelInto;
+      return cancels ? cancels.includes(move.id) : false;
     }
     return false;
+  }
+
+  startSuperJump(opponent, callbacks) {
+    this.state = 'JUMP';
+    this.currentMove = null;
+    this.canSuperJumpCancel = false;
+    this.isSuperJumping = true;
+    this.crouching = false;
+    this.stateFrame = 0;
+    this.vy = STAGE.superJumpVelocity;
+
+    // Acompanha horizontalmente o dummy no ar estilo MvC2 Super Jump!
+    const dx = opponent.x - this.x;
+    this.vx = Math.max(-7.5, Math.min(7.5, dx * 0.055));
+    this.triggerSquash(0.72, 1.34);
+    this.pushAfterimage();
+    callbacks.onSuperJump(this);
+  }
+
+  startRoll(dirX, callbacks) {
+    this.state = 'ROLL';
+    this.stateFrame = 0;
+    this.rollFrames = 16;
+    this.rollDir = dirX !== 0 ? dirX : this.facing;
+    this.crouching = true;
+    this.vx = this.rollDir * STAGE.rollSpeed;
+    this.triggerSquash(1.25, 0.78);
+    this.pushAfterimage();
+    callbacks.onWhiff(false);
   }
 
   startMove(move, callbacks) {
@@ -163,6 +274,7 @@ export class Fighter {
     this.moveHasHit = false;
     this.moveHitConnected = false;
     this.projectileSpawned = false;
+    this.canSuperJumpCancel = false;
     this.crouching = move.id.startsWith('CROUCH_');
 
     if (move.meterCost) {
@@ -175,14 +287,23 @@ export class Fighter {
       this.vx *= 0.35;
     }
 
+    if (move.heroFloat && !this.grounded) {
+      this.vy = Math.min(this.vy, move.heroFloat);
+    }
+
     this.triggerSquash(1.16, 0.88);
 
     if (move.id === 'SUPER') {
+      // No ar, pausa levemente a queda para o Hyper Beam sair estiloso!
+      if (!this.grounded) {
+        this.vy = -2.0;
+        this.vx *= 0.2;
+      }
       callbacks.onSuperStart(this, move);
-    } else if (move.id === 'SP') {
+    } else if (move.id === 'SP' || move.id === 'AIR_SP') {
       callbacks.onWhiff(true);
     } else {
-      callbacks.onWhiff(move.damage >= 80);
+      callbacks.onWhiff(move.damage >= 75);
     }
   }
 
@@ -192,27 +313,42 @@ export class Fighter {
     this.scaleX += (1 - this.scaleX) * 0.22;
     this.scaleY += (1 - this.scaleY) * 0.22;
     this.displayHp += (this.hp - this.displayHp) * 0.14;
+    this.updateAfterimages();
 
     const inp = input.getState();
     this.faceOpponent(opponent);
 
-    // Verifica defesa híbrida: segurar para trás OU 2 dedos livres na tela
+    // Defesa híbrida: segurar para trás OU 2 dedos livres OU segurar botão ROLAR no preset KOFAS
     const holdingBack = (this.facing === 1 && inp.left) || (this.facing === -1 && inp.right);
     this.twoFingerGuard = inp.twoFingerGuard;
     this.guardActive =
       (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'CROUCH' || this.state === 'BLOCKSTUN') &&
-      (holdingBack || inp.twoFingerGuard);
+      (holdingBack || inp.twoFingerGuard || inp.holdGuard);
     this.guardCrouching = this.guardActive && (inp.down || inp.twoFingerCrouch);
 
     // Recarga passiva suave da barra Super no modo treino após pausa
-    if (this.superMeter < 100 && this.state === 'IDLE' && this.stateFrame > 90) {
-      this.superMeter = Math.min(100, this.superMeter + 0.38);
+    if (this.superMeter < 100 && this.state === 'IDLE' && this.stateFrame > 75) {
+      this.superMeter = Math.min(100, this.superMeter + 0.45);
     }
 
-    // Estados de stun / knockdown
-    if (this.state === 'HITSTUN' || this.state === 'BLOCKSTUN') {
+    // Estado de Rolamento/Esquiva KOF
+    if (this.state === 'ROLL') {
+      this.rollFrames--;
+      this.vx = this.rollDir * STAGE.rollSpeed * (0.45 + 0.55 * (this.rollFrames / 16));
+      if (this.rollFrames % 3 === 0) this.pushAfterimage();
+      this.applyPhysics(false);
+      if (this.rollFrames <= 0) {
+        this.state = 'IDLE';
+        this.crouching = false;
+        this.stateFrame = 0;
+        this.vx *= 0.3;
+      }
+      return;
+    }
+
+    if (this.state === 'HITSTUN' || this.state === 'BLOCKSTUN' || this.state === 'KNOCKDOWN') {
       this.stunFrames--;
-      this.applyPhysics();
+      this.applyPhysics(false);
       if (this.stunFrames <= 0 && this.grounded) {
         this.state = 'IDLE';
         this.stateFrame = 0;
@@ -220,24 +356,26 @@ export class Fighter {
       return;
     }
 
-    if (this.state === 'KNOCKDOWN') {
-      this.stunFrames--;
-      this.applyPhysics();
-      if (this.stunFrames <= 0 && this.grounded) {
-        this.state = 'IDLE';
-        this.stateFrame = 0;
-        this.triggerSquash(0.84, 1.18);
-      }
+    // Cancelamento imediato de LAUNCHER -> SUPER JUMP apertando CIMA!
+    if (this.state === 'ATTACK' && this.canSuperJumpCancel && inp.up && this.grounded) {
+      this.startSuperJump(opponent, callbacks);
       return;
     }
 
     // Tenta consumir ação do Input Buffer (10 frames)
     const bufferedAction = input.consumeBufferedAction(currentFrame, (act) => {
+      if (act === 'ROLL') {
+        return this.grounded && (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'CROUCH');
+      }
       const candidate = this.resolveMove(act, inp);
       return this.canStartMove(candidate);
     });
 
-    if (bufferedAction) {
+    if (bufferedAction === 'ROLL') {
+      const dirX = inp.right ? 1 : inp.left ? -1 : this.facing;
+      this.startRoll(dirX, callbacks);
+      return;
+    } else if (bufferedAction) {
       const move = this.resolveMove(bufferedAction, inp);
       if (move) {
         this.startMove(move, callbacks);
@@ -249,18 +387,18 @@ export class Fighter {
       this.moveFrame++;
       const m = this.currentMove;
 
-      // Dispara projétil no frame exato de startup (Hadouken / Super)
       if (m.projectile && !this.projectileSpawned && this.moveFrame === m.startup) {
         this.projectileSpawned = true;
         callbacks.onSpawnProjectile(this, m);
       }
 
-      this.applyPhysics();
+      this.applyPhysics(false);
 
-      // Pouso cancela ataque aéreo suavemente
-      if (!m.projectile && m.id === 'AIR_ATTACK' && this.grounded) {
+      // Pousar encerra golpes aéreos limpo
+      if (m.id.startsWith('AIR_') && this.grounded) {
         this.state = 'IDLE';
         this.currentMove = null;
+        this.isSuperJumping = false;
         this.triggerSquash(1.22, 0.82);
         return;
       }
@@ -269,25 +407,32 @@ export class Fighter {
       if (this.moveFrame >= totalFrames) {
         this.state = this.grounded ? (inp.down ? 'CROUCH' : 'IDLE') : 'JUMP';
         this.currentMove = null;
+        this.canSuperJumpCancel = false;
         this.stateFrame = 0;
       }
       return;
     }
 
-    // Movimentação livre no chão / pulo
+    // Movimentação livre no chão / pulo / super pulo no ar
     if (this.grounded) {
+      this.isSuperJumping = false;
       if (inp.up && !inp.twoFingerGuard) {
-        this.vy = STAGE.jumpVelocity;
-        this.vx = inp.right ? STAGE.jumpHorizontalSpeed : inp.left ? -STAGE.jumpHorizontalSpeed : 0;
-        this.state = 'JUMP';
-        this.crouching = false;
-        this.stateFrame = 0;
-        this.triggerSquash(0.78, 1.26);
+        // Se o dummy já estiver lá no alto, pular vira Super Jump automático para facilitar Air Rave!
+        if (opponent.y < STAGE.floorY - 95) {
+          this.startSuperJump(opponent, callbacks);
+        } else {
+          this.vy = STAGE.jumpVelocity;
+          this.vx = inp.right ? STAGE.jumpHorizontalSpeed : inp.left ? -STAGE.jumpHorizontalSpeed : 0;
+          this.state = 'JUMP';
+          this.crouching = false;
+          this.stateFrame = 0;
+          this.triggerSquash(0.78, 1.26);
+        }
       } else if (inp.down || (inp.twoFingerGuard && inp.twoFingerCrouch)) {
         this.state = 'CROUCH';
         this.crouching = true;
         this.vx *= 0.6;
-      } else if (inp.twoFingerGuard) {
+      } else if (inp.twoFingerGuard || inp.holdGuard) {
         this.state = 'IDLE';
         this.crouching = false;
         this.vx *= 0.65;
@@ -302,9 +447,16 @@ export class Fighter {
         this.crouching = false;
         this.vx *= STAGE.friction;
       }
+    } else {
+      // Micro-controle aéreo no Super Jump para nunca perder o dummy no alto!
+      if (this.isSuperJumping) {
+        if (this.stateFrame % 4 === 0 && this.vy < 0) this.pushAfterimage();
+        if (inp.right) this.vx = Math.min(7.4, this.vx + 0.35);
+        if (inp.left) this.vx = Math.max(-7.4, this.vx - 0.35);
+      }
     }
 
-    this.applyPhysics();
+    this.applyPhysics(false);
   }
 
   updateDummy(opponent, callbacks) {
@@ -313,10 +465,10 @@ export class Fighter {
     this.scaleX += (1 - this.scaleX) * 0.22;
     this.scaleY += (1 - this.scaleY) * 0.22;
     this.displayHp += (this.hp - this.displayHp) * 0.12;
+    this.updateAfterimages();
 
     this.faceOpponent(opponent);
 
-    // Regeneração de vida estilo Modo Treino após fim do combo
     if (this.state === 'IDLE' || this.state === 'CROUCH') {
       if (this.regenDelay > 0) {
         this.regenDelay--;
@@ -325,9 +477,13 @@ export class Fighter {
       }
     }
 
+    const inJuggle = !this.grounded && (this.state === 'HITSTUN' || this.state === 'KNOCKDOWN');
+
     if (this.state === 'HITSTUN' || this.state === 'BLOCKSTUN') {
       this.stunFrames--;
-      this.applyPhysics();
+      const bounced = this.applyPhysics(inJuggle);
+      if (bounced) callbacks.onGroundBounce(this);
+
       if (this.stunFrames <= 0 && this.grounded) {
         this.state = 'IDLE';
         this.stateFrame = 0;
@@ -335,9 +491,8 @@ export class Fighter {
         this.triggerSquash(0.88, 1.14);
         callbacks.onDummyRecover();
 
-        // No modo MISTO, após recuperar de um combo, alterna brevemente para guarda!
         if (this.dummyMode === 'MISTO') {
-          this.dummyBlockTimer = 95;
+          this.dummyBlockTimer = 88;
           this.dummyCrouchBlock = Math.random() < 0.45;
         }
       }
@@ -346,22 +501,22 @@ export class Fighter {
 
     if (this.state === 'KNOCKDOWN') {
       this.stunFrames--;
-      this.applyPhysics();
+      const bounced = this.applyPhysics(inJuggle);
+      if (bounced) callbacks.onGroundBounce(this);
+
       if (this.stunFrames <= 0 && this.grounded) {
-        // Recuperação rápida estilo 3b
         this.state = 'IDLE';
         this.stateFrame = 0;
         this.triggerSquash(0.8, 1.24);
         callbacks.onDummyRecover();
         if (this.dummyMode === 'MISTO') {
-          this.dummyBlockTimer = 85;
+          this.dummyBlockTimer = 82;
           this.dummyCrouchBlock = Math.random() < 0.5;
         }
       }
       return;
     }
 
-    // Comportamento de guarda conforme modo escolhido (MISTO / PARADO / BLOQUEIA / AGACHADO)
     if (this.dummyMode === 'PARADO') {
       this.guardActive = false;
       this.guardCrouching = false;
@@ -378,7 +533,6 @@ export class Fighter {
       this.crouching = true;
       this.state = 'CROUCH';
     } else {
-      // MISTO: alterna entre parado e bloqueio (em pé / abaixado)
       if (this.dummyBlockTimer > 0) {
         this.dummyBlockTimer--;
         this.guardActive = true;
@@ -393,25 +547,24 @@ export class Fighter {
       }
     }
 
-    // Reposicionamento gentil se ficar esmagado muito tempo no canto fora de combo
     if (this.state === 'IDLE' && this.regenDelay === 0) {
-      if (this.x > STAGE.rightWall - 20) this.vx -= 0.4;
-      if (this.x < STAGE.leftWall + 20) this.vx += 0.4;
+      if (this.x > STAGE.rightWall - 24) this.vx -= 0.4;
+      if (this.x < STAGE.leftWall + 24) this.vx += 0.4;
     }
 
-    this.applyPhysics();
+    this.applyPhysics(false);
   }
 
   canBlockMove(hitHeight) {
     if (!this.guardActive || !this.grounded) return false;
     if (hitHeight === 'low') return this.guardCrouching;
     if (hitHeight === 'overhead') return !this.guardCrouching;
-    return true; // high e mid podem ser defendidos em pé ou agachado
+    return true;
   }
 
   receiveHit(hitSpec, attackerFacing) {
     const blocked = this.canBlockMove(hitSpec.hitHeight || 'mid');
-    this.regenDelay = 115;
+    this.regenDelay = 120;
 
     if (blocked) {
       this.hp = Math.max(1, this.hp - (hitSpec.chip || 0));
@@ -424,16 +577,25 @@ export class Fighter {
 
     this.hp = Math.max(1, this.hp - (hitSpec.damage || 40));
     this.hitFlash = 6;
-    this.vx = attackerFacing * (hitSpec.pushback || 6);
+    this.vx = attackerFacing * (hitSpec.pushback || 5);
 
-    if (hitSpec.launchY) {
+    if (hitSpec.slamY) {
+      this.vy = hitSpec.slamY;
+      this.pendingGroundBounce = Boolean(hitSpec.groundBounce);
+    } else if (hitSpec.launchY) {
       this.vy = hitSpec.launchY;
+      this.pendingGroundBounce = false;
+    } else if (hitSpec.airFloat && !this.grounded) {
+      this.vy = hitSpec.airFloat;
+    } else if (!this.grounded) {
+      // Qualquer acerto no ar segura um pouquinho o dummy para estender o juggle!
+      this.vy = Math.min(this.vy, -6.5);
     }
 
     if (hitSpec.knockdown) {
       this.state = 'KNOCKDOWN';
-      this.stunFrames = 32; // recuperação rápida!
-      if (!hitSpec.launchY) this.vy = -7.2;
+      this.stunFrames = 36;
+      if (!hitSpec.launchY && !hitSpec.slamY) this.vy = -7.2;
     } else {
       this.state = 'HITSTUN';
       this.stunFrames = hitSpec.hitstun || 16;
@@ -443,29 +605,47 @@ export class Fighter {
     return { blocked: false, damage: hitSpec.damage || 40 };
   }
 
-  applyPhysics() {
+  applyPhysics(useJuggleGravity) {
     const wasAirborne = !this.grounded;
+    let bounced = false;
 
     this.x += this.vx;
     this.y += this.vy;
 
     if (!this.grounded) {
-      this.vy += STAGE.gravity;
+      this.vy += useJuggleGravity ? STAGE.juggleGravity : STAGE.gravity;
+    }
+
+    // Teto do céu alto
+    if (this.y < STAGE.skyTop + 120) {
+      this.y = STAGE.skyTop + 120;
+      if (this.vy < 0) this.vy = 0;
     }
 
     if (this.y >= STAGE.floorY) {
       this.y = STAGE.floorY;
-      if (wasAirborne && this.vy > 4) {
-        this.triggerSquash(1.22, 0.82);
-      }
-      this.vy = 0;
-      if (this.state === 'JUMP') {
-        this.state = 'IDLE';
-        this.stateFrame = 0;
-      }
-      if (this.state !== 'WALK') {
-        this.vx *= STAGE.friction;
-        if (Math.abs(this.vx) < 0.15) this.vx = 0;
+
+      // Ground Bounce estilo MvC2 após Air Slam!
+      if (this.pendingGroundBounce && this.vy > 8) {
+        this.pendingGroundBounce = false;
+        this.vy = -10.8;
+        this.stunFrames = Math.max(this.stunFrames, 28);
+        this.triggerSquash(1.36, 0.68);
+        bounced = true;
+      } else {
+        if (wasAirborne && this.vy > 4) {
+          this.triggerSquash(1.22, 0.82);
+        }
+        this.vy = 0;
+        if (this.state === 'JUMP') {
+          this.state = 'IDLE';
+          this.isSuperJumping = false;
+          this.stateFrame = 0;
+        }
+        if (this.state !== 'WALK' && this.state !== 'ROLL') {
+          this.vx *= STAGE.friction;
+          if (Math.abs(this.vx) < 0.15) this.vx = 0;
+        }
       }
     }
 
@@ -476,6 +656,8 @@ export class Fighter {
       this.x = STAGE.rightWall;
       if (this.vx > 0) this.vx = 0;
     }
+
+    return bounced;
   }
 }
 

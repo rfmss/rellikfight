@@ -14,99 +14,159 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Moldura central: 70% de largura (15% preto de cada lado) com cantos arredondados -->
+    <!-- Moldura central: 15% preto de cada lado + 70% central com cantos arredondados -->
     <div id="arena-viewport" class="arena-viewport" aria-label="Arena Rellik Fight">
       <canvas id="game-canvas"></canvas>
-      <!-- Indicador visual sutil de defesa com 2 dedos -->
       <div id="two-finger-badge" class="two-finger-badge" aria-hidden="true">DEFESA 2 DEDOS</div>
     </div>
 
-    <!-- Barra superior ultra-discreta para treino e ajustes rápidos -->
-    <header class="top-utility-bar" aria-label="Opções de treino">
+    <!-- Barra superior ultra-discreta -->
+    <header class="top-utility-bar" aria-label="Opções">
       <div class="utility-group utility-left">
-        <span class="brand-pill">RELLIK</span>
-        <button id="btn-dummy-mode" class="util-btn" type="button" title="Alternar comportamento do Dummy">
+        <span class="brand-pill">RELLIK v0.2</span>
+        <button id="btn-dummy-mode" class="util-btn" type="button" title="Comportamento do Dummy">
           DUMMY: <strong id="dummy-mode-label">MISTO</strong>
+        </button>
+        <button id="btn-auto-chain" class="util-btn" type="button" aria-pressed="false" title="Cadeia Automática no LP/ATK">
+          AUTO
         </button>
       </div>
       <div class="utility-group utility-right">
-        <button id="btn-hitbox" class="util-btn" type="button" aria-pressed="false" title="Mostrar Hitboxes e Frame Data">BOX</button>
-        <button id="btn-sound" class="util-btn active" type="button" aria-pressed="true" title="Ligar/Desligar Som">SOM</button>
+        <button id="btn-edit-hud" class="util-btn util-edit" type="button" title="Mover e redimensionar controles livremente">
+          EDITAR
+        </button>
+        <button id="btn-hitbox" class="util-btn" type="button" aria-pressed="false" title="Mostrar Hitboxes">BOX</button>
+        <button id="btn-sound" class="util-btn active" type="button" aria-pressed="true" title="Som">SOM</button>
         <button id="btn-fullscreen" class="util-btn" type="button" title="Tela Cheia Paisagem">TELA</button>
       </div>
     </header>
 
-    <!-- Camada de Controles ocupando toda a largura (ancorados nas bordas pretas, avançando suave na arena) -->
-    <div id="controls-layer" class="controls-layer" aria-label="Controles de luta">
-      <!-- ESQUERDA: D-pad estilo Super Nintendo com háptica diferenciada -->
-      <div id="dpad-zone" class="dpad-zone" role="application" aria-label="Direcional SNES">
-        <div id="snes-dpad" class="snes-dpad">
-          <div class="dpad-ring"></div>
-          <div class="dpad-cross-v"></div>
-          <div class="dpad-cross-h"></div>
-          <div class="dpad-arm dpad-up" data-dir="U"><span class="dpad-tri"></span></div>
-          <div class="dpad-arm dpad-down" data-dir="D"><span class="dpad-tri"></span></div>
-          <div class="dpad-arm dpad-left" data-dir="L"><span class="dpad-tri"></span></div>
-          <div class="dpad-arm dpad-right" data-dir="R"><span class="dpad-tri"></span></div>
-          <div class="dpad-center">
-            <div id="dpad-thumb-dot" class="dpad-thumb-dot"></div>
+    <!-- Painel do Editor Livre de Controles (posição, tamanho, opacidade e 2 presets) -->
+    <section id="hud-editor-panel" class="hud-editor-panel" hidden aria-label="Editor de Controles">
+      <div class="editor-row editor-header">
+        <span class="editor-title">EDITOR LIVRE — ARRASTE OS BOTÕES</span>
+        <div class="preset-pills">
+          <button id="preset-arcade" class="preset-btn active" data-preset="arcade" type="button">ARCADE MvC2</button>
+          <button id="preset-kofas" class="preset-btn" data-preset="kofas" type="button">KOF ALLSTAR</button>
+        </div>
+      </div>
+
+      <div class="editor-row editor-sliders">
+        <span id="editor-selected-name" class="selected-chip">D-PAD</span>
+        <label class="slider-wrap">
+          <span>TAM</span>
+          <input id="slider-scale" type="range" min="65" max="155" step="5" value="100" />
+          <strong id="val-scale">100%</strong>
+        </label>
+        <label class="slider-wrap">
+          <span>OPAC</span>
+          <input id="slider-opacity" type="range" min="45" max="100" step="5" value="95" />
+          <strong id="val-opacity">95%</strong>
+        </label>
+      </div>
+
+      <div class="editor-row editor-actions">
+        <button id="btn-editor-reset" class="editor-action-btn" type="button">RESETAR</button>
+        <button id="btn-editor-done" class="editor-action-btn primary" type="button">SALVAR E JOGAR</button>
+      </div>
+    </section>
+
+    <!-- Camada de Controles: cada elemento é posicionado livremente (arrastável e redimensionável!) -->
+    <div id="controls-layer" class="controls-layer" aria-label="Controles">
+      <!-- D-PAD ESTILO SUPER NINTENDO (100% chapado, sem gradientes, com ranhuras táteis) -->
+      <div id="dpad-zone" class="hud-control dpad-zone" data-control-id="dpad" data-label="D-PAD SNES" role="application" aria-label="Direcional SNES">
+        <div class="snes-plate">
+          <div class="snes-dpad">
+            <div class="dpad-shadow-v"></div>
+            <div class="dpad-shadow-h"></div>
+            <div class="dpad-cross-v"></div>
+            <div class="dpad-cross-h"></div>
+
+            <div class="dpad-arm dpad-up" data-dir="U">
+              <span class="dpad-grooves"></span>
+              <span class="dpad-tri"></span>
+            </div>
+            <div class="dpad-arm dpad-down" data-dir="D">
+              <span class="dpad-grooves"></span>
+              <span class="dpad-tri"></span>
+            </div>
+            <div class="dpad-arm dpad-left" data-dir="L">
+              <span class="dpad-grooves"></span>
+              <span class="dpad-tri"></span>
+            </div>
+            <div class="dpad-arm dpad-right" data-dir="R">
+              <span class="dpad-grooves"></span>
+              <span class="dpad-tri"></span>
+            </div>
+
+            <div class="dpad-center">
+              <div id="dpad-thumb-dot" class="dpad-thumb-dot"></div>
+            </div>
+
+            <span class="diag-dot diag-ul" data-diag="UL"></span>
+            <span class="diag-dot diag-ur" data-diag="UR"></span>
+            <span class="diag-dot diag-dl" data-diag="DL"></span>
+            <span class="diag-dot diag-dr" data-diag="DR"></span>
           </div>
-          <!-- Pequenos indicadores discretos de diagonal -->
-          <span class="diag-dot diag-ul" data-diag="UL"></span>
-          <span class="diag-dot diag-ur" data-diag="UR"></span>
-          <span class="diag-dot diag-dl" data-diag="DL"></span>
-          <span class="diag-dot diag-dr" data-diag="DR"></span>
         </div>
       </div>
 
-      <!-- DIREITA: 6 botões (2x3) + trilho de deslize SP -> Coringa para SUPER -->
-      <div id="action-cluster" class="action-cluster">
-        <!-- Trilho visual de deslize para SUPER (acende quando a barra está cheia) -->
-        <div id="super-rail" class="super-rail" aria-hidden="true">
-          <span class="rail-arrow">▼</span>
-          <span class="rail-label">SUPER</span>
-        </div>
+      <!-- 6 BOTÕES ARCADE / SUPER FAMICOM (100% chapados, afundam fisicamente ao toque, arrastáveis individualmente!) -->
+      <button id="btn-lp" class="hud-control fight-btn btn-lp" data-control-id="LP" data-action="LP" data-label="LP / ATK" type="button">
+        <span class="btn-cap">
+          <span class="btn-glint"></span>
+          <span class="btn-code">LP</span>
+          <span class="btn-sub">SOCO ×2</span>
+        </span>
+      </button>
 
-        <!-- Linha de cima: Soco Fraco, Soco Forte, Especial (Hadouken) -->
-        <div class="btn-row btn-row-top">
-          <button class="fight-btn btn-lp" data-action="LP" type="button">
-            <span class="btn-code">LP</span>
-            <span class="btn-sub">SOCO</span>
-          </button>
-          <button class="fight-btn btn-hp" data-action="HP" type="button">
-            <span class="btn-code">HP</span>
-            <span class="btn-sub">FORTE</span>
-          </button>
-          <button id="btn-sp" class="fight-btn btn-sp" data-action="SP" type="button">
-            <span class="btn-code">SP</span>
-            <span class="btn-sub">ESPECIAL</span>
-          </button>
-        </div>
+      <button id="btn-hp" class="hud-control fight-btn btn-hp" data-control-id="HP" data-action="HP" data-label="HP / FORTE" type="button">
+        <span class="btn-cap">
+          <span class="btn-glint"></span>
+          <span class="btn-code">HP</span>
+          <span class="btn-sub">FORTE</span>
+        </span>
+      </button>
 
-        <!-- Linha de baixo: Chute Fraco, Chute Forte, Coringa (Auto-Combo / destino do Super) -->
-        <div class="btn-row btn-row-bottom">
-          <button class="fight-btn btn-lk" data-action="LK" type="button">
-            <span class="btn-code">LK</span>
-            <span class="btn-sub">CHUTE</span>
-          </button>
-          <button class="fight-btn btn-hk" data-action="HK" type="button">
-            <span class="btn-code">HK</span>
-            <span class="btn-sub">FORTE</span>
-          </button>
-          <button id="btn-wild" class="fight-btn btn-wild" data-action="WILD" type="button" aria-pressed="false">
-            <span class="btn-code">⚡</span>
-            <span id="wild-sub" class="btn-sub">AUTO</span>
-          </button>
-        </div>
-      </div>
+      <button id="btn-sp" class="hud-control fight-btn btn-sp" data-control-id="SP" data-action="SP" data-label="SP / HADOU" type="button">
+        <span class="btn-cap">
+          <span class="btn-glint"></span>
+          <span class="btn-code">SP</span>
+          <span class="btn-sub">HADOU</span>
+        </span>
+      </button>
+
+      <button id="btn-lk" class="hud-control fight-btn btn-lk" data-control-id="LK" data-action="LK" data-label="LK / ROLAR" type="button">
+        <span class="btn-cap">
+          <span class="btn-glint"></span>
+          <span class="btn-code">LK</span>
+          <span class="btn-sub">CHUTE ×2</span>
+        </span>
+      </button>
+
+      <button id="btn-hk" class="hud-control fight-btn btn-hk" data-control-id="HK" data-action="HK" data-label="HK / SUBIR" type="button">
+        <span class="btn-cap">
+          <span class="btn-glint"></span>
+          <span class="btn-code">HK</span>
+          <span class="btn-sub">SUBIR</span>
+        </span>
+      </button>
+
+      <button id="btn-super" class="hud-control fight-btn btn-super" data-control-id="SUPER" data-action="SUPER" data-label="HYPER SUPER" type="button">
+        <span class="btn-cap">
+          <span class="btn-glint"></span>
+          <span class="btn-code">★</span>
+          <span class="btn-sub">HYPER</span>
+        </span>
+      </button>
     </div>
 
-    <!-- Aviso suave caso o celular esteja em pé (retrato) -->
+    <!-- Aviso suave para modo retrato -->
     <div id="portrait-guard" class="portrait-guard" hidden>
       <div class="portrait-card">
         <div class="rotate-icon">📱↻</div>
         <h2>Gire o celular para Paisagem</h2>
-        <p>O <strong>Rellik Fight</strong> foi desenhado para jogar na horizontal com D-pad SNES + 6 botões.</p>
+        <p>O <strong>Rellik Fight</strong> foi feito para jogar na horizontal com botões Arcade/SNES configuráveis.</p>
         <button id="btn-dismiss-portrait" class="portrait-btn" type="button">Jogar assim mesmo</button>
       </div>
     </div>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rellik-fight-v0.1.0';
+const CACHE_NAME = 'rellik-fight-v0.2.0';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './src/main.js',
   './src/constants.js',
   './src/audio.js',
+  './src/hud-editor.js',
   './src/input.js',
   './src/fighter.js',
   './src/renderer.js'

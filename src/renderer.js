@@ -1,9 +1,9 @@
-// Rellik Fight — Renderizador Cel-Shaded 2D (Estética Toon + Manequim Fall Guys/Stick + HUD)
+// Rellik Fight v0.2 — Renderizador Zero-GC, Zero-Clip, Zero-Gradiente + Câmera Vertical Air Rave + Hyper Background MvC2
 
 import { PALETTE, STAGE } from './constants.js';
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
-  const rr = Math.min(r, w / 2, h / 2);
+  const rr = Math.min(r, w * 0.5, h * 0.5);
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
   ctx.arcTo(x + w, y, x + w, y + h, rr);
@@ -28,166 +28,197 @@ function drawCapsuleLimb(ctx, x1, y1, x2, y2, thickness, fill, outline) {
   ctx.stroke();
 }
 
-function getFighterPose(fighter, tick) {
-  const t = tick * 0.1;
-  const idleBob = Math.sin(t + (fighter.isDummy ? 1.8 : 0)) * 3.5;
+// Objeto de pose ÚNICO reutilizado todo frame (ZERO alocação no GC!)
+const POSE = {
+  bodyX: 0,
+  bodyY: -66,
+  bodyTilt: 0,
+  bodyW: 54,
+  bodyH: 88,
+  baSx: -12, baSy: -84, baEx: 14, baEy: -62,
+  faSx: 10, faSy: -82, faEx: 32, faEy: -68,
+  blSx: -12, blSy: -30, blEx: -18, blEy: -8,
+  flSx: 12, flSy: -30, flEx: 20, flEy: -8,
+  hasSmear: false,
+  smearX1: 0, smearY1: 0, smearX2: 0, smearY2: 0, smearColor: '#ffffff',
+  eyes: 'normal'
+};
 
-  // Coordenadas locais relativas ao pé (0, 0), assumindo facing = +1 (espelhamos no canvas se -1)
-  const pose = {
-    bodyX: 0,
-    bodyY: -66 + idleBob,
-    bodyTilt: 0.04,
-    bodyW: 54,
-    bodyH: 88,
-    backArm: { sx: -12, sy: -84 + idleBob, ex: 14, ey: -62 + idleBob },
-    frontArm: { sx: 10, sy: -82 + idleBob, ex: 32, ey: -68 + idleBob },
-    backLeg: { sx: -12, sy: -30 + idleBob * 0.4, ex: -18, ey: -8 },
-    frontLeg: { sx: 12, sy: -30 + idleBob * 0.4, ex: 20, ey: -8 },
-    smear: null,
-    eyes: 'normal'
-  };
+function computePose(fighter, tick) {
+  const p = POSE;
+  const idleBob = Math.sin(tick * 0.1 + (fighter.isDummy ? 1.8 : 0)) * 3.5;
+
+  p.bodyX = 0;
+  p.bodyY = -66 + idleBob;
+  p.bodyTilt = 0.04;
+  p.bodyW = 54;
+  p.bodyH = 88;
+  p.baSx = -12; p.baSy = -84 + idleBob; p.baEx = 14; p.baEy = -62 + idleBob;
+  p.faSx = 10;  p.faSy = -82 + idleBob; p.faEx = 32; p.faEy = -68 + idleBob;
+  p.blSx = -12; p.blSy = -30 + idleBob * 0.4; p.blEx = -18; p.blEy = -8;
+  p.flSx = 12;  p.flSy = -30 + idleBob * 0.4; p.flEx = 20;  p.flEy = -8;
+  p.hasSmear = false;
+  p.eyes = 'normal';
+
+  if (fighter.state === 'ROLL') {
+    p.bodyY = -36;
+    p.bodyW = 64;
+    p.bodyH = 56;
+    p.bodyTilt = tick * 0.55;
+    p.baSx = -10; p.baSy = -36; p.baEx = 14; p.baEy = -20;
+    p.faSx = 10;  p.faSy = -36; p.faEx = -12; p.faEy = -48;
+    p.blSx = -10; p.blSy = -24; p.blEx = -20; p.blEy = -12;
+    p.flSx = 10;  p.flSy = -24; p.flEx = 22;  p.flEy = -12;
+    p.eyes = 'focus';
+    return p;
+  }
 
   if (fighter.state === 'WALK') {
     const stride = Math.sin(tick * 0.28) * 18;
     const lift = Math.abs(Math.cos(tick * 0.28)) * 6;
-    pose.bodyY = -64 - lift * 0.5;
-    pose.bodyTilt = fighter.vx * fighter.facing > 0 ? 0.14 : -0.1;
-    pose.backLeg = { sx: -10, sy: -30, ex: -stride, ey: -8 - Math.max(0, -stride * 0.35) };
-    pose.frontLeg = { sx: 10, sy: -30, ex: stride, ey: -8 - Math.max(0, stride * 0.35) };
-    pose.backArm = { sx: -12, sy: -82, ex: 8 - stride * 0.5, ey: -60 };
-    pose.frontArm = { sx: 12, sy: -80, ex: 28 + stride * 0.4, ey: -66 };
-  } else if (fighter.state === 'CROUCH') {
-    pose.bodyY = -44;
-    pose.bodyH = 66;
-    pose.bodyW = 60;
-    pose.bodyTilt = 0.16;
-    pose.backLeg = { sx: -14, sy: -20, ex: -22, ey: -8 };
-    pose.frontLeg = { sx: 14, sy: -20, ex: 24, ey: -8 };
-    pose.backArm = { sx: -10, sy: -54, ex: 16, ey: -40 };
-    pose.frontArm = { sx: 12, sy: -52, ex: 30, ey: -46 };
-  } else if (fighter.state === 'JUMP') {
-    pose.bodyY = -70;
-    pose.bodyTilt = fighter.vy < 0 ? 0.1 : -0.06;
-    pose.backLeg = { sx: -12, sy: -34, ex: -22, ey: -16 };
-    pose.frontLeg = { sx: 12, sy: -34, ex: 18, ey: -20 };
-    pose.backArm = { sx: -12, sy: -86, ex: -24, ey: -106 };
-    pose.frontArm = { sx: 12, sy: -86, ex: 28, ey: -104 };
-  } else if (fighter.state === 'HITSTUN') {
-    pose.bodyX = -10;
-    pose.bodyY = -66;
-    pose.bodyTilt = -0.34;
-    pose.backArm = { sx: -14, sy: -82, ex: -36, ey: -96 };
-    pose.frontArm = { sx: 6, sy: -82, ex: 22, ey: -104 };
-    pose.backLeg = { sx: -10, sy: -28, ex: -24, ey: -8 };
-    pose.frontLeg = { sx: 10, sy: -28, ex: 12, ey: -8 };
-    pose.eyes = 'hurt';
-  } else if (fighter.state === 'BLOCKSTUN' || fighter.guardActive) {
+    p.bodyY = -64 - lift * 0.5;
+    p.bodyTilt = fighter.vx * fighter.facing > 0 ? 0.14 : -0.1;
+    p.blSx = -10; p.blSy = -30; p.blEx = -stride; p.blEy = -8 - Math.max(0, -stride * 0.35);
+    p.flSx = 10;  p.flSy = -30; p.flEx = stride;  p.flEy = -8 - Math.max(0, stride * 0.35);
+    p.baSx = -12; p.baSy = -82; p.baEx = 8 - stride * 0.5; p.baEy = -60;
+    p.faSx = 12;  p.faSy = -80; p.faEx = 28 + stride * 0.4; p.faEy = -66;
+    return p;
+  }
+
+  if (fighter.state === 'CROUCH') {
+    p.bodyY = -44; p.bodyH = 66; p.bodyW = 60; p.bodyTilt = 0.16;
+    p.blSx = -14; p.blSy = -20; p.blEx = -22; p.blEy = -8;
+    p.flSx = 14;  p.flSy = -20; p.flEx = 24;  p.flEy = -8;
+    p.baSx = -10; p.baSy = -54; p.baEx = 16;  p.baEy = -40;
+    p.faSx = 12;  p.faSy = -52; p.faEx = 30;  p.faEy = -46;
+    return p;
+  }
+
+  if (fighter.state === 'JUMP') {
+    p.bodyY = -70; p.bodyTilt = fighter.vy < 0 ? 0.14 : -0.06;
+    p.blSx = -12; p.blSy = -34; p.blEx = -22; p.blEy = -16;
+    p.flSx = 12;  p.flSy = -34; p.flEx = 18;  p.flEy = -20;
+    p.baSx = -12; p.baSy = -86; p.baEx = -24; p.baEy = -106;
+    p.faSx = 12;  p.faSy = -86; p.faEx = 28;  p.faEy = -104;
+    p.eyes = fighter.isSuperJumping ? 'focus' : 'normal';
+    return p;
+  }
+
+  if (fighter.state === 'HITSTUN') {
+    p.bodyX = -10; p.bodyY = -66; p.bodyTilt = -0.34;
+    p.baSx = -14; p.baSy = -82; p.baEx = -36; p.baEy = -96;
+    p.faSx = 6;   p.faSy = -82; p.faEx = 22;  p.faEy = -104;
+    p.blSx = -10; p.blSy = -28; p.blEx = -24; p.blEy = -8;
+    p.flSx = 10;  p.flSy = -28; p.flEx = 12;  p.flEy = -8;
+    p.eyes = 'hurt';
+    return p;
+  }
+
+  if (fighter.state === 'BLOCKSTUN' || fighter.guardActive) {
     const low = fighter.guardCrouching;
-    pose.bodyY = low ? -44 : -64;
-    pose.bodyH = low ? 66 : 84;
-    pose.bodyTilt = -0.1;
-    pose.backArm = { sx: -6, sy: low ? -52 : -78, ex: 24, ey: low ? -56 : -84 };
-    pose.frontArm = { sx: 10, sy: low ? -48 : -74, ex: 28, ey: low ? -62 : -92 };
-    pose.eyes = 'focus';
-  } else if (fighter.state === 'KNOCKDOWN') {
-    pose.bodyX = -12;
-    pose.bodyY = -24;
-    pose.bodyW = 86;
-    pose.bodyH = 44;
-    pose.bodyTilt = -0.08;
-    pose.backArm = { sx: -22, sy: -24, ex: -44, ey: -12 };
-    pose.frontArm = { sx: 12, sy: -28, ex: 30, ey: -16 };
-    pose.backLeg = { sx: 24, sy: -20, ex: 48, ey: -10 };
-    pose.frontLeg = { sx: 28, sy: -26, ex: 50, ey: -22 };
-    pose.eyes = 'hurt';
-  } else if (fighter.state === 'ATTACK' && fighter.currentMove) {
+    p.bodyY = low ? -44 : -64; p.bodyH = low ? 66 : 84; p.bodyTilt = -0.1;
+    p.baSx = -6; p.baSy = low ? -52 : -78; p.baEx = 24; p.baEy = low ? -56 : -84;
+    p.faSx = 10; p.faSy = low ? -48 : -74; p.faEx = 28; p.faEy = low ? -62 : -92;
+    p.eyes = 'focus';
+    return p;
+  }
+
+  if (fighter.state === 'KNOCKDOWN') {
+    p.bodyX = -12; p.bodyY = -24; p.bodyW = 86; p.bodyH = 44; p.bodyTilt = -0.08;
+    p.baSx = -22; p.baSy = -24; p.baEx = -44; p.baEy = -12;
+    p.faSx = 12;  p.faSy = -28; p.faEx = 30;  p.faEy = -16;
+    p.blSx = 24;  p.blSy = -20; p.blEx = 48;  p.blEy = -10;
+    p.flSx = 28;  p.flSy = -26; p.flEx = 50;  p.flEy = -22;
+    p.eyes = 'hurt';
+    return p;
+  }
+
+  if (fighter.state === 'ATTACK' && fighter.currentMove) {
     const m = fighter.currentMove;
     const isStartup = fighter.moveFrame < m.startup;
     const isActive = fighter.moveFrame >= m.startup && fighter.moveFrame < m.startup + m.active;
     const ext = isStartup ? 0.25 : isActive ? 1.0 : 0.65;
-    pose.eyes = 'focus';
+    p.eyes = 'focus';
 
     switch (m.pose) {
       case 'punchLight':
-        pose.bodyX = 8 * ext;
-        pose.bodyTilt = 0.18 * ext;
-        pose.frontArm = { sx: 12, sy: -84, ex: 22 + 64 * ext, ey: -88 };
-        pose.backArm = { sx: -12, sy: -82, ex: -10, ey: -62 };
-        if (isActive) pose.smear = { x1: 36, y1: -88, x2: 92, y2: -88, color: '#ffffff' };
+        p.bodyX = 8 * ext; p.bodyTilt = 0.18 * ext;
+        p.faSx = 12; p.faSy = -84; p.faEx = 22 + 64 * ext; p.faEy = -88;
+        p.baSx = -12; p.baSy = -82; p.baEx = -10; p.baEy = -62;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 34; p.smearY1 = -88; p.smearX2 = 90; p.smearY2 = -88; p.smearColor = '#ffffff'; }
+        break;
+      case 'punchMedium':
+        p.bodyX = 12 * ext; p.bodyTilt = 0.22 * ext;
+        p.faSx = 12; p.faSy = -84; p.faEx = 26 + 72 * ext; p.faEy = -94;
+        p.baSx = -12; p.baSy = -82; p.baEx = -22; p.baEy = -64;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 30; p.smearY1 = -78; p.smearX2 = 102; p.smearY2 = -98; p.smearColor = '#28e7ff'; }
         break;
       case 'punchHeavy':
-        pose.bodyX = 16 * ext;
-        pose.bodyTilt = 0.28 * ext;
-        pose.frontArm = { sx: 14, sy: -84, ex: 24 + 78 * ext, ey: -86 };
-        pose.backArm = { sx: -12, sy: -80, ex: -26, ey: -68 };
-        if (isActive) pose.smear = { x1: 32, y1: -86, x2: 108, y2: -86, color: '#ffe14d' };
+        p.bodyX = 16 * ext; p.bodyTilt = 0.28 * ext;
+        p.faSx = 14; p.faSy = -84; p.faEx = 24 + 80 * ext; p.faEy = -86;
+        p.baSx = -12; p.baSy = -80; p.baEx = -28; p.baEy = -68;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 30; p.smearY1 = -86; p.smearX2 = 110; p.smearY2 = -86; p.smearColor = '#ffe14d'; }
         break;
       case 'kickLight':
-        pose.bodyTilt = -0.14 * ext;
-        pose.frontLeg = { sx: 10, sy: -30, ex: 20 + 68 * ext, ey: -26 };
-        pose.backLeg = { sx: -12, sy: -30, ex: -18, ey: -8 };
-        if (isActive) pose.smear = { x1: 30, y1: -26, x2: 94, y2: -26, color: '#79f5c4' };
+        p.bodyTilt = -0.14 * ext;
+        p.flSx = 10; p.flSy = -30; p.flEx = 20 + 68 * ext; p.flEy = -26;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 28; p.smearY1 = -26; p.smearX2 = 94; p.smearY2 = -26; p.smearColor = '#66f7b4'; }
+        break;
+      case 'kickMedium':
+        p.bodyX = 8 * ext; p.bodyTilt = -0.18 * ext;
+        p.flSx = 12; p.flSy = -38; p.flEx = 22 + 76 * ext; p.flEy = -62;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 28; p.smearY1 = -44; p.smearX2 = 104; p.smearY2 = -66; p.smearColor = '#28e7ff'; }
         break;
       case 'kickHeavy':
-        pose.bodyX = 10 * ext;
-        pose.bodyY = -72;
-        pose.bodyTilt = -0.22 * ext;
-        pose.frontLeg = { sx: 12, sy: -42, ex: 24 + 78 * ext, ey: -74 * ext - 12 };
-        pose.backLeg = { sx: -12, sy: -32, ex: -20, ey: -8 };
-        if (isActive) pose.smear = { x1: 28, y1: -44, x2: 106, y2: -86, color: '#ff9c42' };
+        p.bodyX = 10 * ext; p.bodyY = -74; p.bodyTilt = -0.24 * ext;
+        p.flSx = 12; p.flSy = -44; p.flEx = 24 + 78 * ext; p.flEy = -96 * ext - 14;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 26; p.smearY1 = -34; p.smearX2 = 104; p.smearY2 = -114; p.smearColor = '#ff8c38'; }
         break;
       case 'crouchPunch':
-        pose.bodyY = -44;
-        pose.bodyH = 66;
-        pose.bodyW = 60;
-        pose.bodyTilt = 0.2;
-        pose.frontArm = { sx: 12, sy: -54, ex: 22 + 64 * ext, ey: -52 };
-        if (isActive) pose.smear = { x1: 34, y1: -52, x2: 90, y2: -52, color: '#ffffff' };
+        p.bodyY = -44; p.bodyH = 66; p.bodyW = 60; p.bodyTilt = 0.2;
+        p.faSx = 12; p.faSy = -54; p.faEx = 22 + 64 * ext; p.faEy = -52;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 32; p.smearY1 = -52; p.smearX2 = 90; p.smearY2 = -52; p.smearColor = '#ffffff'; }
         break;
       case 'crouchKick':
       case 'sweep':
-        pose.bodyY = -36;
-        pose.bodyH = 60;
-        pose.bodyW = 62;
-        pose.bodyTilt = -0.26 * ext;
-        pose.frontLeg = { sx: 12, sy: -18, ex: 24 + 80 * ext, ey: -12 };
-        pose.backLeg = { sx: -14, sy: -18, ex: -24, ey: -8 };
-        if (isActive) pose.smear = { x1: 34, y1: -14, x2: 110, y2: -14, color: '#ffe14d' };
+        p.bodyY = -36; p.bodyH = 60; p.bodyW = 62; p.bodyTilt = -0.26 * ext;
+        p.flSx = 12; p.flSy = -18; p.flEx = 24 + 80 * ext; p.flEy = -12;
+        p.blSx = -14; p.blSy = -18; p.blEx = -24; p.blEy = -8;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 34; p.smearY1 = -14; p.smearX2 = 110; p.smearY2 = -14; p.smearColor = '#ffe14d'; }
         break;
       case 'uppercut':
-        pose.bodyY = -74 - 16 * ext;
-        pose.bodyTilt = -0.14 * ext;
-        pose.frontArm = { sx: 14, sy: -86, ex: 36 + 22 * ext, ey: -80 - 66 * ext };
-        pose.backArm = { sx: -12, sy: -78, ex: -24, ey: -58 };
-        if (isActive) pose.smear = { x1: 42, y1: -54, x2: 58, y2: -148, color: '#ff5e9c' };
+        p.bodyY = -76 - 20 * ext; p.bodyTilt = -0.14 * ext;
+        p.faSx = 14; p.faSy = -86; p.faEx = 34 + 22 * ext; p.faEy = -80 - 76 * ext;
+        p.baSx = -12; p.baSy = -78; p.baEx = -24; p.baEy = -58;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 40; p.smearY1 = -44; p.smearX2 = 58; p.smearY2 = -156; p.smearColor = '#ff5c9b'; }
         break;
       case 'airKick':
-        pose.bodyY = -66;
-        pose.bodyTilt = -0.2;
-        pose.frontLeg = { sx: 10, sy: -36, ex: 24 + 58 * ext, ey: -18 };
-        pose.backLeg = { sx: -10, sy: -36, ex: -24, ey: -26 };
-        if (isActive) pose.smear = { x1: 28, y1: -34, x2: 86, y2: -16, color: '#ffffff' };
+        p.bodyY = -66; p.bodyTilt = -0.22;
+        p.flSx = 10; p.flSy = -36; p.flEx = 24 + 66 * ext; p.flEy = -18;
+        p.blSx = -10; p.blSy = -36; p.blEx = -24; p.blEy = -26;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 26; p.smearY1 = -34; p.smearX2 = 94; p.smearY2 = -14; p.smearColor = '#ffe14d'; }
         break;
       case 'hadouken':
       case 'superBeam':
-        pose.bodyX = isStartup ? -12 : 14;
-        pose.bodyTilt = isStartup ? -0.18 : 0.24;
-        pose.backArm = { sx: -8, sy: -80, ex: isStartup ? -16 : 56, ey: -78 };
-        pose.frontArm = { sx: 10, sy: -80, ex: isStartup ? -8 : 60, ey: -74 };
+        p.bodyX = isStartup ? -12 : 14; p.bodyTilt = isStartup ? -0.18 : 0.24;
+        p.baSx = -8; p.baSy = -80; p.baEx = isStartup ? -16 : 56; p.baEy = -78;
+        p.faSx = 10; p.faSy = -80; p.faEx = isStartup ? -8 : 60;  p.faEy = -74;
         break;
       default:
         break;
     }
   }
 
-  return pose;
+  return p;
 }
 
 export class GameRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.camX = STAGE.width / 2;
+    // alpha:false economiza memória GPU e evita composição transparente pesada no Chrome Android!
+    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.camX = STAGE.width * 0.5;
+    this.camY = STAGE.height * 0.5;
     this.camZoom = 1;
     this.shakeX = 0;
     this.shakeY = 0;
@@ -197,9 +228,16 @@ export class GameRenderer {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-    this.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    // Cap inteligente de DPR (máx 1.25 em telas largas) para manter Chrome Android leve e frio!
+    const rawDpr = window.devicePixelRatio || 1;
+    const maxDpr = rect.width > 700 ? 1.25 : 1.5;
+    const dpr = Math.min(rawDpr, maxDpr);
+    const w = Math.max(1, Math.floor(rect.width * dpr));
+    const h = Math.max(1, Math.floor(rect.height * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
   }
 
   render(state) {
@@ -208,126 +246,155 @@ export class GameRenderer {
     const ch = canvas.height;
     const scale = Math.min(cw / STAGE.width, ch / STAGE.height);
 
-    // Câmera suave acompanhando o ponto médio dos dois lutadores
+    // Câmera acompanha horizontalmente E sobe para o céu durante Air Rave (MvC2!)
     const targetCamX = (state.hero.x + state.dummy.x) * 0.5;
-    this.camX += (targetCamX - this.camX) * 0.12;
-    const targetZoom = state.superFreeze > 0 ? 1.07 : 1.0;
-    this.camZoom += (targetZoom - this.camZoom) * 0.14;
+    const highestY = Math.min(state.hero.y, state.dummy.y);
+    const liftAmount = Math.max(0, STAGE.floorY - 125 - highestY);
+    const targetCamY = STAGE.height * 0.5 - Math.min(260, liftAmount * 0.88);
+
+    this.camX += (targetCamX - this.camX) * 0.14;
+    this.camY += (targetCamY - this.camY) * 0.16;
+
+    const targetZoom = state.superFreeze > 0 ? 1.09 : state.hyperBgTimer > 0 ? 1.03 : 1.0;
+    this.camZoom += (targetZoom - this.camZoom) * 0.16;
 
     const shakeMag = state.shakeFrames > 0 ? state.shakeStrength * (state.shakeFrames / 10) : 0;
     this.shakeX = shakeMag ? (Math.random() - 0.5) * shakeMag * 2 : 0;
     this.shakeY = shakeMag ? (Math.random() - 0.5) * shakeMag * 2 : 0;
 
     ctx.save();
-    // Preenchimento de fundo seguro
-    ctx.fillStyle = PALETTE.skyTop;
+    ctx.fillStyle = state.hyperBgTimer > 0 ? PALETTE.hyperBg1 : PALETTE.skyBand1;
     ctx.fillRect(0, 0, cw, ch);
 
-    // Transformação de câmera cobrindo toda a viewport arredondada (cover leve para zero faixa interna)
+    // 1. Fundo: NORMAL (céu/mar cel-shaded chapado) OU HYPER DIMENSION (troca dramática no Super!)
     const coverScale = Math.max(cw / STAGE.width, ch / STAGE.height) * this.camZoom;
-    ctx.translate(cw / 2 + this.shakeX * scale, ch / 2 + this.shakeY * scale);
-    ctx.scale(coverScale, coverScale);
-    const camOffset = (this.camX - STAGE.width / 2) * 0.24;
-    ctx.translate(-STAGE.width / 2 - camOffset, -STAGE.height / 2);
+    const camOffsetX = (this.camX - STAGE.width * 0.5) * 0.24;
+    const camOffsetY = this.camY - STAGE.height * 0.5;
 
-    // 1. Cenário cel-shaded com parallax
-    this._drawStage(ctx, state.tick, camOffset, state.superFreeze);
+    if (state.hyperBgTimer > 0) {
+      this._drawHyperBackground(ctx, cw, ch, state.tick, state.superFreeze, state.hyperFinishTimer);
+    }
+
+    ctx.translate(cw * 0.5 + this.shakeX * scale, ch * 0.5 + this.shakeY * scale);
+    ctx.scale(coverScale, coverScale);
+    ctx.translate(-STAGE.width * 0.5 - camOffsetX, -STAGE.height * 0.5 - camOffsetY);
+
+    if (state.hyperBgTimer <= 0) {
+      this._drawStage(ctx, state.tick, camOffsetX);
+    } else {
+      // Mantém apenas o deck estilizado em alto-contraste durante o Hyper para referência de chão!
+      this._drawHyperDeck(ctx);
+    }
 
     // 2. Sombras de contato no chão
     this._drawShadow(ctx, state.dummy);
     this._drawShadow(ctx, state.hero);
 
-    // 3. Lutadores (Fall Guys + Stickman unibody sem quinas)
+    // 3. Rastros fantasmas (Super Jump & Rolamento KOF)
+    this._drawAfterimages(ctx, state.hero);
+
+    // 4. Lutadores (Zero clip!)
     this._drawFighter(ctx, state.dummy, state.tick);
     this._drawFighter(ctx, state.hero, state.tick);
 
-    // 4. Projéteis (Hadouken e Super)
-    state.projectiles.forEach((p) => this._drawProjectile(ctx, p, state.tick));
+    // 5. Projéteis (Pool fixo)
+    for (let i = 0; i < state.projectiles.length; i++) {
+      const p = state.projectiles[i];
+      if (p.active) this._drawProjectile(ctx, p, state.tick);
+    }
 
-    // 5. Partículas cel-shaded (faíscas de impacto, bloqueio e poeira)
-    state.particles.forEach((pt) => this._drawParticle(ctx, pt));
+    // 6. Partículas (Pool fixo)
+    for (let i = 0; i < state.particles.length; i++) {
+      const pt = state.particles[i];
+      if (pt.active) this._drawParticle(ctx, pt);
+    }
 
-    // 6. Debug de Hitboxes/Hurtboxes opcional (botão BOX)
+    // 7. Debug opcional de Hitboxes
     if (state.showHitboxes) {
       this._drawHitboxes(ctx, state.hero, state.dummy, state.projectiles);
     }
 
     ctx.restore();
 
-    // 7. HUD sobreposta dentro da viewport arredondada (sempre nítida e fixa)
+    // 8. HUD limpa 100% chapada dentro da viewport arredondada
     this._drawHUD(ctx, cw, ch, state);
   }
 
-  _drawStage(ctx, tick, camOffset, superFreeze) {
-    // Céu cel-shaded em gradiente limpo
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, 290);
-    skyGrad.addColorStop(0, PALETTE.skyTop);
-    skyGrad.addColorStop(0.55, PALETTE.skyMid);
-    skyGrad.addColorStop(1, PALETTE.skyHorizon);
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(-140, -60, STAGE.width + 280, 360);
+  _drawStage(ctx, tick, camOffset) {
+    // Céu em faixas 100% chapadas (zero gradientes! inclusive céu alto para Air Rave!)
+    ctx.fillStyle = PALETTE.skyHigh;
+    ctx.fillRect(-160, -440, STAGE.width + 320, 320);
+    ctx.fillStyle = PALETTE.skyBand1;
+    ctx.fillRect(-160, -120, STAGE.width + 320, 175);
+    ctx.fillStyle = PALETTE.skyBand2;
+    ctx.fillRect(-160, 55, STAGE.width + 320, 105);
+    ctx.fillStyle = PALETTE.skyBand3;
+    ctx.fillRect(-160, 160, STAGE.width + 320, 75);
+    ctx.fillStyle = PALETTE.skyBand4;
+    ctx.fillRect(-160, 235, STAGE.width + 320, 62);
 
-    // Sol suave toon
-    ctx.fillStyle = PALETTE.sunGlow;
+    // Sol chapado em 2 anéis
+    const sunX = STAGE.width * 0.72 - camOffset * 0.14;
+    ctx.fillStyle = PALETTE.sunRing;
     ctx.beginPath();
-    ctx.arc(STAGE.width * 0.72 - camOffset * 0.15, 118, 44, 0, Math.PI * 2);
+    ctx.arc(sunX, 108, 56, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = PALETTE.sunDisk;
+    ctx.beginPath();
+    ctx.arc(sunX, 108, 40, 0, Math.PI * 2);
     ctx.fill();
 
-    // Nuvens estilizadas chapadas com parallax lento
-    ctx.fillStyle = 'rgba(235, 253, 255, 0.42)';
+    // Nuvens chapadas em duas camadas (baixa e ALTA para quando subir no Air Rave!)
+    ctx.fillStyle = PALETTE.cloud;
     const clouds = [
-      { x: 140, y: 88, w: 120, h: 24 },
-      { x: 420, y: 64, w: 150, h: 26 },
-      { x: 690, y: 108, w: 110, h: 22 }
+      { x: 120, y: 82, w: 124, h: 24 },
+      { x: 420, y: 58, w: 152, h: 26 },
+      { x: 690, y: 104, w: 112, h: 22 },
+      { x: 210, y: -74, w: 160, h: 28 },
+      { x: 560, y: -135, w: 140, h: 26 },
+      { x: 340, y: -225, w: 180, h: 30 }
     ];
-    clouds.forEach((c, idx) => {
-      const cx = ((c.x + tick * (0.08 + idx * 0.03) - camOffset * 0.25) % (STAGE.width + 240)) - 120;
-      drawRoundedRect(ctx, cx, c.y, c.w, c.h, c.h / 2);
-      ctx.fill();
-    });
-
-    // Ilhotas distantes com névoa atmosférica (parallax)
-    ctx.fillStyle = '#157f94';
-    ctx.beginPath();
-    ctx.moveTo(-120, 292);
-    ctx.quadraticCurveTo(60 - camOffset * 0.35, 224, 210 - camOffset * 0.35, 292);
-    ctx.quadraticCurveTo(420 - camOffset * 0.35, 248, 560 - camOffset * 0.35, 292);
-    ctx.quadraticCurveTo(730 - camOffset * 0.35, 212, 960 - camOffset * 0.35, 292);
-    ctx.closePath();
-    ctx.fill();
-
-    // Oceano azul-petróleo / ciano em camadas chapadas
-    ctx.fillStyle = PALETTE.seaMid;
-    ctx.fillRect(-140, 286, STAGE.width + 280, 120);
-    ctx.fillStyle = PALETTE.seaDeep;
-    ctx.fillRect(-140, 355, STAGE.width + 280, 180);
-
-    // Linhas de onda cel-shaded suaves
-    ctx.fillStyle = 'rgba(121, 230, 235, 0.34)';
-    for (let i = 0; i < 6; i++) {
-      const wy = 300 + i * 16;
-      const wx = 40 + ((i * 155 + Math.sin(tick * 0.03 + i) * 18) % 680) - camOffset * 0.5;
-      drawRoundedRect(ctx, wx, wy, 90 + (i % 3) * 32, 5, 3);
+    for (let i = 0; i < clouds.length; i++) {
+      const c = clouds[i];
+      const cx = ((c.x + tick * (0.07 + (i % 3) * 0.03) - camOffset * 0.22) % (STAGE.width + 260)) - 130;
+      drawRoundedRect(ctx, cx, c.y, c.w, c.h, c.h * 0.5);
       ctx.fill();
     }
 
-    // Plataforma / Deck flutuante amarelo vibrante (aceno ao bote amarelo da referência!)
+    // Ilhotas distantes chapadas
+    ctx.fillStyle = PALETTE.islandFar;
+    ctx.beginPath();
+    ctx.moveTo(-140, 294);
+    ctx.quadraticCurveTo(60 - camOffset * 0.34, 218, 220 - camOffset * 0.34, 294);
+    ctx.quadraticCurveTo(430 - camOffset * 0.34, 242, 575 - camOffset * 0.34, 294);
+    ctx.quadraticCurveTo(740 - camOffset * 0.34, 206, 980 - camOffset * 0.34, 294);
+    ctx.closePath();
+    ctx.fill();
+
+    // Oceano azul-petróleo em camadas chapadas
+    ctx.fillStyle = PALETTE.seaMid;
+    ctx.fillRect(-160, 286, STAGE.width + 320, 74);
+    ctx.fillStyle = PALETTE.seaDeep;
+    ctx.fillRect(-160, 358, STAGE.width + 320, 180);
+
+    // Ondas chapadas
+    ctx.fillStyle = PALETTE.seaWave;
+    for (let i = 0; i < 6; i++) {
+      const wy = 300 + i * 16;
+      const wx = 40 + ((i * 155 + Math.sin(tick * 0.03 + i) * 18) % 680) - camOffset * 0.5;
+      drawRoundedRect(ctx, wx, wy, 88 + (i % 3) * 30, 5, 2.5);
+      ctx.fill();
+    }
+
+    // Deck amarelo vibrante
     const deckX = 30;
     const deckY = STAGE.floorY - 12;
     const deckW = STAGE.width - 60;
-    const deckH = 54;
 
-    // Reflexo na água
-    ctx.fillStyle = 'rgba(242, 193, 78, 0.16)';
-    drawRoundedRect(ctx, deckX + 18, deckY + deckH + 4, deckW - 36, 18, 9);
-    ctx.fill();
-
-    // Base escura do deck
     ctx.fillStyle = PALETTE.deckTrim;
-    drawRoundedRect(ctx, deckX - 4, deckY + 12, deckW + 8, deckH, 20);
+    drawRoundedRect(ctx, deckX - 4, deckY + 12, deckW + 8, 54, 20);
     ctx.fill();
 
-    // Tampo amarelo cel-shaded
     ctx.fillStyle = PALETTE.deckTop;
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 4;
@@ -335,47 +402,94 @@ export class GameRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Faixa de sombra do deck (dá profundidade 2D)
-    ctx.fillStyle = PALETTE.deckShadow;
+    ctx.fillStyle = PALETTE.deckShade;
     drawRoundedRect(ctx, deckX + 4, deckY + 22, deckW - 8, 14, 10);
     ctx.fill();
 
-    // Marcação central discreta da arena
-    ctx.fillStyle = 'rgba(36, 21, 38, 0.16)';
-    drawRoundedRect(ctx, STAGE.width / 2 - 4, deckY + 5, 8, 26, 4);
+    ctx.fillStyle = '#c48d22';
+    drawRoundedRect(ctx, STAGE.width * 0.5 - 4, deckY + 5, 8, 26, 4);
     ctx.fill();
+  }
 
-    // Flash cinematográfico no Super Freeze
-    if (superFreeze > 0) {
-      ctx.fillStyle = 'rgba(11, 14, 34, 0.62)';
-      ctx.fillRect(-160, -80, STAGE.width + 320, STAGE.height + 160);
-
-      // Linhas de velocidade cel-shaded
-      ctx.strokeStyle = 'rgba(54, 241, 255, 0.32)';
-      ctx.lineWidth = 3;
-      for (let i = 0; i < 12; i++) {
-        const y = 30 + i * 38;
-        ctx.beginPath();
-        ctx.moveTo(-100, y);
-        ctx.lineTo(STAGE.width + 100, y);
-        ctx.stroke();
-      }
+  // === HYPER BACKGROUND DRAMÁTICO (TROCA TOTAL DE FUNDO ESTILO MvC2!) ===
+  _drawHyperBackground(ctx, cw, ch, tick, superFreeze, hyperFinishTimer) {
+    // Flash estroboscópico limpo no Hyper Finish ou entrada do Super
+    if ((superFreeze > 17 && superFreeze % 2 === 0) || (hyperFinishTimer > 28 && hyperFinishTimer % 2 === 0)) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+      return;
     }
+
+    // Fundo índigo dramático
+    ctx.fillStyle = PALETTE.hyperBg1;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Vórtex giratório de 12 raios chapados cel-shaded (ultra leve!)
+    ctx.save();
+    ctx.translate(cw * 0.5, ch * 0.5);
+    const baseRot = tick * 0.09;
+    const rayLen = Math.hypot(cw, ch);
+    for (let i = 0; i < 12; i++) {
+      const a0 = baseRot + (i * Math.PI * 2) / 12;
+      const a1 = a0 + Math.PI / 16;
+      ctx.fillStyle = i % 3 === 0 ? PALETTE.hyperRayA : i % 3 === 1 ? PALETTE.hyperRayB : PALETTE.hyperBg2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a0) * rayLen, Math.sin(a0) * rayLen);
+      ctx.lineTo(Math.cos(a1) * rayLen, Math.sin(a1) * rayLen);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Faixas horizontais de velocidade passando em alta rotação
+    for (let i = 0; i < 8; i++) {
+      const y = ((i * 67 + tick * 7) % ch);
+      const w = cw * (0.28 + (i % 3) * 0.16);
+      const x = ((tick * (28 + i * 4) + i * 190) % (cw + w)) - w;
+      ctx.fillStyle = i % 2 === 0 ? PALETTE.hyperRayC : '#ffffff';
+      ctx.fillRect(x, y, w, 5 + (i % 3) * 3);
+    }
+  }
+
+  _drawHyperDeck(ctx) {
+    const deckX = 30;
+    const deckY = STAGE.floorY - 12;
+    const deckW = STAGE.width - 60;
+    ctx.fillStyle = '#181033';
+    ctx.strokeStyle = '#28e7ff';
+    ctx.lineWidth = 4;
+    drawRoundedRect(ctx, deckX, deckY, deckW, 34, 14);
+    ctx.fill();
+    ctx.stroke();
   }
 
   _drawShadow(ctx, fighter) {
     const heightAboveFloor = Math.max(0, STAGE.floorY - fighter.y);
-    const factor = Math.max(0.45, 1 - heightAboveFloor / 260);
-    ctx.save();
-    ctx.fillStyle = 'rgba(18, 30, 42, 0.34)';
+    const factor = Math.max(0.32, 1 - heightAboveFloor / 340);
+    ctx.fillStyle = 'rgba(18, 28, 40, 0.34)';
     ctx.beginPath();
     ctx.ellipse(fighter.x, STAGE.floorY + 3, 40 * factor, 10 * factor, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
+  }
+
+  _drawAfterimages(ctx, fighter) {
+    for (let i = 0; i < fighter.afterimages.length; i++) {
+      const img = fighter.afterimages[i];
+      if (!img.active) continue;
+      ctx.save();
+      ctx.globalAlpha = img.alpha;
+      ctx.translate(img.x, img.y);
+      ctx.scale(img.facing, 1);
+      ctx.fillStyle = '#28e7ff';
+      drawRoundedRect(ctx, -26, -108, 52, 86, 26);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   _drawFighter(ctx, fighter, tick) {
-    const pose = getFighterPose(fighter, tick);
+    const pose = computePose(fighter, tick);
     const isFlash = fighter.hitFlash > 0 && fighter.hitFlash % 2 === 1;
 
     const base = isFlash ? '#ffffff' : fighter.isDummy ? PALETTE.dummyBase : PALETTE.heroBase;
@@ -387,14 +501,14 @@ export class GameRenderer {
     ctx.translate(fighter.x, fighter.y);
     ctx.scale(fighter.facing * fighter.scaleX, fighter.scaleY);
 
-    // 1. Perna e braço de trás (tom levemente sombreado para dar profundidade 2D)
-    drawCapsuleLimb(ctx, pose.backLeg.sx, pose.backLeg.sy, pose.backLeg.ex, pose.backLeg.ey, 18, shade, outline);
-    drawCapsuleLimb(ctx, pose.backArm.sx, pose.backArm.sy, pose.backArm.ex, pose.backArm.ey, 16, shade, outline);
+    // 1. Membros traseiros
+    drawCapsuleLimb(ctx, pose.blSx, pose.blSy, pose.blEx, pose.blEy, 18, shade, outline);
+    drawCapsuleLimb(ctx, pose.baSx, pose.baSy, pose.baEx, pose.baEy, 16, shade, outline);
 
     // 2. Perna da frente
-    drawCapsuleLimb(ctx, pose.frontLeg.sx, pose.frontLeg.sy, pose.frontLeg.ex, pose.frontLeg.ey, 19, base, outline);
+    drawCapsuleLimb(ctx, pose.flSx, pose.flSy, pose.flEx, pose.flEy, 19, base, outline);
 
-    // 3. Tronco + Cabeça unibody (feijão estilo Fall Guys — zero quinas!)
+    // 3. Tronco + Cabeça unibody estilo Fall Guys (ZERO ctx.clip()!)
     ctx.save();
     ctx.translate(pose.bodyX, pose.bodyY);
     ctx.rotate(pose.bodyTilt);
@@ -403,57 +517,47 @@ export class GameRenderer {
     const bh = pose.bodyH;
     const radius = Math.min(bw, bh) * 0.49;
 
-    // Contorno principal do corpo
-    drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, radius);
+    // Base chapada
+    drawRoundedRect(ctx, -bw * 0.5, -bh * 0.5, bw, bh, radius);
     ctx.fillStyle = base;
     ctx.fill();
 
-    // Sombra cel-shaded na lateral esquerda/inferior (clip dentro do feijão)
-    ctx.save();
-    ctx.clip();
+    // Faixa de sombra cel-shaded interna sem usar clip() (muito mais leve na GPU Android!)
     ctx.fillStyle = shade;
-    ctx.beginPath();
-    ctx.ellipse(-bw * 0.3, bh * 0.14, bw * 0.46, bh * 0.62, 0.1, 0, Math.PI * 2);
+    drawRoundedRect(ctx, -bw * 0.44, -bh * 0.34, bw * 0.34, bh * 0.72, bw * 0.17);
     ctx.fill();
 
-    // Brilho suave no topo da liga mórfica
+    // Brilho suave chapado na testa/ombro
     ctx.fillStyle = light;
     ctx.beginPath();
-    ctx.ellipse(bw * 0.08, -bh * 0.34, bw * 0.24, bh * 0.12, -0.15, 0, Math.PI * 2);
+    ctx.ellipse(bw * 0.08, -bh * 0.33, bw * 0.22, bh * 0.1, -0.14, 0, Math.PI * 2);
     ctx.fill();
-    ctx.restore();
 
-    // Traço externo limpo
-    drawRoundedRect(ctx, -bw / 2, -bh / 2, bw, bh, radius);
+    // Contorno externo forte
+    drawRoundedRect(ctx, -bw * 0.5, -bh * 0.5, bw, bh, radius);
     ctx.strokeStyle = outline;
     ctx.lineWidth = 5;
     ctx.stroke();
 
-    // Expressão limpa (leitura imediata de direção e reação!)
+    // Expressão limpa
     if (!fighter.isDummy) {
-      // Olhinhos estilo Fall Guys (cápsulas escuras com ponto de brilho)
       const eyeY = -bh * 0.2;
       if (pose.eyes === 'hurt') {
         ctx.strokeStyle = outline;
         ctx.lineWidth = 3.5;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(4, eyeY - 4);
-        ctx.lineTo(11, eyeY);
-        ctx.lineTo(4, eyeY + 4);
-        ctx.moveTo(21, eyeY - 4);
-        ctx.lineTo(15, eyeY);
-        ctx.lineTo(21, eyeY + 4);
+        ctx.moveTo(4, eyeY - 4); ctx.lineTo(11, eyeY); ctx.lineTo(4, eyeY + 4);
+        ctx.moveTo(21, eyeY - 4); ctx.lineTo(15, eyeY); ctx.lineTo(21, eyeY + 4);
         ctx.stroke();
       } else {
         ctx.fillStyle = outline;
         const eh = pose.eyes === 'focus' ? 9 : 11;
-        drawRoundedRect(ctx, 5, eyeY - eh / 2, 6, eh, 3);
+        drawRoundedRect(ctx, 5, eyeY - eh * 0.5, 6, eh, 3);
         ctx.fill();
-        drawRoundedRect(ctx, 16, eyeY - eh / 2, 6, eh, 3);
+        drawRoundedRect(ctx, 16, eyeY - eh * 0.5, 6, eh, 3);
         ctx.fill();
 
-        // Pontinho de brilho nos olhos
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.arc(8.5, eyeY - 2.2, 1.7, 0, Math.PI * 2);
@@ -461,20 +565,16 @@ export class GameRenderer {
         ctx.fill();
       }
     } else {
-      // Dummy cinza: costura/visor minimalista de manequim de treino
       const faceY = -bh * 0.2;
       ctx.strokeStyle = outline;
       ctx.lineWidth = 3;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(2, faceY);
-      ctx.lineTo(22, faceY);
-      ctx.moveTo(12, faceY - 8);
-      ctx.lineTo(12, faceY + 8);
+      ctx.moveTo(2, faceY); ctx.lineTo(22, faceY);
+      ctx.moveTo(12, faceY - 8); ctx.lineTo(12, faceY + 8);
       ctx.stroke();
 
-      // Alvo discreto no peito do dummy
-      ctx.strokeStyle = 'rgba(36, 21, 38, 0.35)';
+      ctx.strokeStyle = '#586475';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(6, 8, 9, 0, Math.PI * 2);
@@ -484,33 +584,28 @@ export class GameRenderer {
     ctx.restore();
 
     // 4. Braço da frente
-    drawCapsuleLimb(ctx, pose.frontArm.sx, pose.frontArm.sy, pose.frontArm.ex, pose.frontArm.ey, 17, base, outline);
+    drawCapsuleLimb(ctx, pose.faSx, pose.faSy, pose.faEx, pose.faEy, 17, base, outline);
 
-    // 5. Rastro de impacto/velocidade do golpe (smear cel-shaded)
-    if (pose.smear) {
-      ctx.save();
-      ctx.strokeStyle = pose.smear.color;
-      ctx.globalAlpha = 0.85;
-      ctx.lineWidth = 14;
+    // 5. Rastro de impacto chapado
+    if (pose.hasSmear) {
+      ctx.strokeStyle = pose.smearColor;
+      ctx.lineWidth = 13;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(pose.smear.x1, pose.smear.y1);
-      ctx.lineTo(pose.smear.x2, pose.smear.y2);
+      ctx.moveTo(pose.smearX1, pose.smearY1);
+      ctx.lineTo(pose.smearX2, pose.smearY2);
       ctx.stroke();
-      ctx.restore();
     }
 
-    // 6. Escudo translúcido quando defendendo (D-pad para trás ou 2 dedos livres)
+    // 6. Escudo chapado de defesa
     if (fighter.guardActive && fighter.state !== 'ATTACK' && fighter.state !== 'HITSTUN') {
       const shieldY = fighter.guardCrouching ? -44 : -72;
       const shieldH = fighter.guardCrouching ? 42 : 62;
-      ctx.save();
-      ctx.strokeStyle = fighter.twoFingerGuard ? '#36f1ff' : 'rgba(130, 238, 255, 0.72)';
+      ctx.strokeStyle = fighter.twoFingerGuard ? '#28e7ff' : '#96f2ff';
       ctx.lineWidth = fighter.twoFingerGuard ? 6 : 4;
       ctx.beginPath();
       ctx.arc(24, shieldY, shieldH * 0.78, -Math.PI * 0.38, Math.PI * 0.38);
       ctx.stroke();
-      ctx.restore();
     }
 
     ctx.restore();
@@ -519,18 +614,13 @@ export class GameRenderer {
   _drawProjectile(ctx, proj, tick) {
     ctx.save();
     ctx.translate(proj.x, proj.y);
-    const pulse = 1 + Math.sin(tick * 0.45) * 0.1;
+    const pulse = 1 + Math.sin(tick * 0.5) * 0.1;
 
-    // Cauda de energia
     ctx.fillStyle = proj.colorOuter;
-    ctx.globalAlpha = 0.35;
     ctx.beginPath();
-    ctx.ellipse(-proj.facing * proj.radius * 0.9, 0, proj.radius * 1.4, proj.radius * 0.72, 0, 0, Math.PI * 2);
+    ctx.ellipse(-proj.facing * proj.radius * 0.9, 0, proj.radius * 1.45, proj.radius * 0.68, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Esfera externa cel-shaded
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = proj.colorOuter;
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -538,7 +628,6 @@ export class GameRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Núcleo brilhante
     ctx.fillStyle = proj.colorInner;
     ctx.beginPath();
     ctx.arc(proj.facing * 4, -2, proj.radius * 0.56, 0, Math.PI * 2);
@@ -572,145 +661,165 @@ export class GameRenderer {
       ctx.arc(0, 0, pt.size * alpha, 0, Math.PI * 2);
       ctx.fill();
     }
-
     ctx.restore();
   }
 
   _drawHitboxes(ctx, hero, dummy, projectiles) {
-    const drawBox = (box, color) => {
+    const drawBox = (box, stroke, fill) => {
       if (!box) return;
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color.replace('1)', '0.22)');
-      ctx.lineWidth = 2.5;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
       ctx.fillRect(box.x, box.y, box.w, box.h);
       ctx.strokeRect(box.x, box.y, box.w, box.h);
-      ctx.restore();
     };
 
-    drawBox(hero.hurtbox, 'rgba(60, 240, 140, 1)');
-    drawBox(dummy.hurtbox, 'rgba(60, 240, 140, 1)');
-    drawBox(hero.getActiveHitbox(), 'rgba(255, 65, 95, 1)');
-    projectiles.forEach((p) => {
-      drawBox({ x: p.x - p.radius, y: p.y - p.radius, w: p.radius * 2, h: p.radius * 2 }, 'rgba(255, 195, 40, 1)');
-    });
+    drawBox(hero.hurtbox, '#3cf08c', 'rgba(60,240,140,0.2)');
+    drawBox(dummy.hurtbox, '#3cf08c', 'rgba(60,240,140,0.2)');
+    drawBox(hero.getActiveHitbox(), '#ff415f', 'rgba(255,65,95,0.28)');
+    for (let i = 0; i < projectiles.length; i++) {
+      const p = projectiles[i];
+      if (p.active) {
+        drawBox({ x: p.x - p.radius, y: p.y - p.radius, w: p.radius * 2, h: p.radius * 2 }, '#ffbe2e', 'rgba(255,190,46,0.25)');
+      }
+    }
   }
 
   _drawHUD(ctx, cw, ch, state) {
     const padX = Math.max(14, cw * 0.035);
-    const topY = Math.max(12, ch * 0.036);
+    const topY = Math.max(10, ch * 0.032);
     const barW = (cw - padX * 2 - 44) * 0.5;
-    const barH = Math.max(14, ch * 0.036);
+    const barH = Math.max(14, ch * 0.038);
 
     ctx.save();
 
-    // --- BARRA DE VIDA DO HERÓI (ESQUERDA) ---
     this._drawHealthBar(ctx, padX, topY, barW, barH, state.hero, false);
-
-    // --- BARRA DE VIDA DO DUMMY (DIREITA) ---
     this._drawHealthBar(ctx, cw - padX - barW, topY, barW, barH, state.dummy, true);
 
-    // --- EMBLEMA CENTRAL "VS" ---
-    ctx.fillStyle = '#101824';
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    // Emblema central VS chapado
+    ctx.fillStyle = '#121824';
+    ctx.strokeStyle = '#3e4c60';
     ctx.lineWidth = 2;
-    drawRoundedRect(ctx, cw / 2 - 18, topY - 2, 36, barH + 4, 10);
+    drawRoundedRect(ctx, cw * 0.5 - 18, topY - 2, 36, barH + 4, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#ffbe2e';
+    ctx.fillStyle = '#f5bf22';
     ctx.font = `900 ${Math.max(11, Math.round(barH * 0.65))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('VS', cw / 2, topY + barH / 2 + 1);
+    ctx.fillText('VS', cw * 0.5, topY + barH * 0.5 + 1);
 
-    // --- BARRA DE SUPER DO HERÓI (ABAIXO DA VIDA) ---
-    const superY = topY + barH + 7;
-    const superH = Math.max(8, Math.round(barH * 0.48));
-    const superW = barW * 0.78;
+    // Barra de Hyper (100% chapada, sem gradiente!)
+    const superY = topY + barH + 6;
+    const superH = Math.max(8, Math.round(barH * 0.5));
+    const superW = barW * 0.8;
     const superPct = Math.max(0, Math.min(1, state.hero.superMeter / 100));
     const isFull = superPct >= 1;
 
-    ctx.fillStyle = 'rgba(12, 18, 28, 0.78)';
-    drawRoundedRect(ctx, padX, superY, superW, superH, superH / 2);
+    ctx.fillStyle = '#101620';
+    ctx.strokeStyle = isFull ? '#ffffff' : '#313d4d';
+    ctx.lineWidth = 2;
+    drawRoundedRect(ctx, padX, superY, superW, superH, superH * 0.5);
     ctx.fill();
+    ctx.stroke();
 
-    const grad = ctx.createLinearGradient(padX, 0, padX + superW, 0);
-    grad.addColorStop(0, '#36f1ff');
-    grad.addColorStop(1, isFull ? '#ffbe2e' : '#ff5e9c');
-    ctx.fillStyle = grad;
     if (superPct > 0.01) {
-      drawRoundedRect(ctx, padX + 1.5, superY + 1.5, (superW - 3) * superPct, superH - 3, superH / 2);
+      ctx.fillStyle = isFull ? (state.tick % 16 < 8 ? '#ffbe22' : '#ff3b9a') : '#28e7ff';
+      drawRoundedRect(ctx, padX + 2, superY + 2, (superW - 4) * superPct, superH - 4, superH * 0.5);
       ctx.fill();
     }
 
-    ctx.fillStyle = isFull ? '#fff3b0' : 'rgba(255,255,255,0.72)';
-    ctx.font = `800 ${Math.max(9, Math.round(superH * 0.95))}px system-ui, sans-serif`;
+    ctx.fillStyle = isFull ? '#ffe378' : '#d2e2ee';
+    ctx.font = `900 ${Math.max(9, Math.round(superH * 0.92))}px system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(isFull ? 'SUPER PRONTO: DESLIZE SP ▼ ⚡' : `SUPER ${Math.floor(state.hero.superMeter)}%`, padX, superY + superH + 4);
+    ctx.fillText(isFull ? 'HYPER PRONTO! APERTE ★' : `HYPER ${Math.floor(state.hero.superMeter)}%`, padX, superY + superH + 4);
 
-    // --- CONTADOR DE COMBO ESTILO KILLER INSTINCT ---
+    // Contador de Combo estilo MvC2 / Killer Instinct
     if (state.combo.displayTimer > 0 && state.combo.hits > 0) {
       const pop = Math.min(1, state.combo.popScale);
       const comboX = padX + 4;
-      const comboY = topY + barH + superH + 34;
+      const comboY = topY + barH + superH + 30;
 
       ctx.save();
       ctx.translate(comboX, comboY);
-      ctx.scale(1 + pop * 0.16, 1 + pop * 0.16);
+      ctx.scale(1 + pop * 0.18, 1 + pop * 0.18);
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      const bigSize = Math.max(22, Math.round(ch * 0.072));
+      const bigSize = Math.max(22, Math.round(ch * 0.075));
       ctx.font = `900 italic ${bigSize}px system-ui, sans-serif`;
       ctx.lineWidth = 5;
       ctx.strokeStyle = PALETTE.outline;
       const hitText = `${state.combo.hits} ${state.combo.hits === 1 ? 'HIT' : 'HITS'}`;
       ctx.strokeText(hitText, 0, 0);
-      ctx.fillStyle = state.combo.hits >= 4 ? '#ffbe2e' : '#ff5e9c';
+      ctx.fillStyle = state.combo.hits >= 5 ? '#ffbe22' : '#ff5c9b';
       ctx.fillText(hitText, 0, 0);
 
       if (state.combo.callout) {
-        const subSize = Math.max(11, Math.round(ch * 0.032));
+        const subSize = Math.max(11, Math.round(ch * 0.034));
         ctx.font = `900 italic ${subSize}px system-ui, sans-serif`;
         ctx.strokeText(state.combo.callout, 0, bigSize + 2);
-        ctx.fillStyle = '#36f1ff';
+        ctx.fillStyle = '#28e7ff';
         ctx.fillText(state.combo.callout, 0, bigSize + 2);
       }
 
       const dmgSize = Math.max(10, Math.round(ch * 0.026));
       ctx.font = `800 ${dmgSize}px system-ui, sans-serif`;
-      ctx.fillStyle = 'rgba(255,255,255,0.88)';
-      ctx.fillText(`${state.combo.damage} DANO`, 2, bigSize + Math.max(16, ch * 0.044));
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`${state.combo.damage} DANO`, 2, bigSize + Math.max(16, ch * 0.046));
       ctx.restore();
     }
 
-    // --- BANNER DO SUPER FREEZE ---
-    if (state.superBannerTimer > 0) {
+    // Banner gigante de HYPER COMBO / HYPER FINISH!
+    if (state.superBannerTimer > 0 || state.hyperFinishTimer > 0) {
+      const isFinish = state.hyperFinishTimer > 0;
+      const text = isFinish ? 'HYPER RELLIK FINISH!!' : 'HYPER RELLIK COMBO!!';
       ctx.save();
+      ctx.translate(cw * 0.5, ch * 0.34);
+      ctx.rotate(-0.04);
+
+      // Faixa diagonal chapada atrás do texto (puro drama arcade!)
+      ctx.fillStyle = isFinish ? '#ff3b9a' : '#150d2e';
+      ctx.fillRect(-cw * 0.6, -26, cw * 1.2, 52);
+      ctx.fillStyle = '#ffbe22';
+      ctx.fillRect(-cw * 0.6, -26, cw * 1.2, 4);
+      ctx.fillRect(-cw * 0.6, 22, cw * 1.2, 4);
+
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const sz = Math.max(24, Math.round(ch * 0.088));
+      const sz = Math.max(20, Math.round(ch * 0.082));
       ctx.font = `900 italic ${sz}px system-ui, sans-serif`;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 6;
       ctx.strokeStyle = PALETTE.outline;
-      ctx.strokeText('RELLIK OVERDRIVE!', cw / 2, ch * 0.34);
-      ctx.fillStyle = '#ffbe2e';
-      ctx.fillText('RELLIK OVERDRIVE!', cw / 2, ch * 0.34);
+      ctx.strokeText(text, 0, 1);
+      ctx.fillStyle = isFinish ? '#ffffff' : '#ffbe22';
+      ctx.fillText(text, 0, 1);
       ctx.restore();
     }
 
-    // --- TELEMETRIA DISCRETA QUANDO "BOX" ESTÁ LIGADO ---
+    // Dica relâmpago após acertar Launcher ("APERTE CIMA -> AIR RAVE!")
+    if (state.launcherHintTimer > 0) {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 italic ${Math.max(13, Math.round(ch * 0.04))}px system-ui, sans-serif`;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.strokeText('▲ APERTE CIMA PARA AIR RAVE!', cw * 0.5, ch * 0.22);
+      ctx.fillStyle = '#28e7ff';
+      ctx.fillText('▲ APERTE CIMA PARA AIR RAVE!', cw * 0.5, ch * 0.22);
+    }
+
     if (state.showHitboxes) {
-      const info = `${state.fps} FPS | HERO: ${state.hero.state}${state.hero.currentMove ? ` (${state.hero.currentMove.id} f${state.hero.moveFrame})` : ''} | DUMMY: ${state.dummy.state}`;
-      ctx.fillStyle = 'rgba(8, 14, 22, 0.72)';
-      drawRoundedRect(ctx, cw / 2 - 190, ch - 28, 380, 20, 10);
+      const info = `${state.fps} FPS | HERO: ${state.hero.state}${state.hero.currentMove ? ` (${state.hero.currentMove.id})` : ''} | Y:${Math.round(STAGE.floorY - state.hero.y)}`;
+      ctx.fillStyle = '#0e141f';
+      drawRoundedRect(ctx, cw * 0.5 - 180, ch - 26, 360, 18, 9);
       ctx.fill();
-      ctx.fillStyle = '#9cf5ff';
+      ctx.fillStyle = '#7bf5ff';
       ctx.font = '700 10px ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(info, cw / 2, ch - 18);
+      ctx.fillText(info, cw * 0.5, ch - 17);
     }
 
     ctx.restore();
@@ -720,31 +829,29 @@ export class GameRenderer {
     const pct = Math.max(0, Math.min(1, fighter.hp / fighter.maxHp));
     const trailPct = Math.max(pct, Math.min(1, fighter.displayHp / fighter.maxHp));
 
-    ctx.fillStyle = 'rgba(12, 18, 28, 0.82)';
+    ctx.fillStyle = '#121824';
     ctx.strokeStyle = PALETTE.outline;
     ctx.lineWidth = 3;
-    drawRoundedRect(ctx, x, y, w, h, h / 2);
+    drawRoundedRect(ctx, x, y, w, h, h * 0.5);
     ctx.fill();
     ctx.stroke();
 
     const innerW = w - 6;
     const innerH = h - 6;
 
-    // Rastro amarelo de dano recente
     if (trailPct > 0.005) {
       const tw = innerW * trailPct;
       const tx = flipRight ? x + 3 : x + 3 + (innerW - tw);
-      ctx.fillStyle = '#ffbe2e';
-      drawRoundedRect(ctx, tx, y + 3, tw, innerH, innerH / 2);
+      ctx.fillStyle = '#f5bf22';
+      drawRoundedRect(ctx, tx, y + 3, tw, innerH, innerH * 0.5);
       ctx.fill();
     }
 
-    // Vida atual
     if (pct > 0.005) {
       const fw = innerW * pct;
       const fx = flipRight ? x + 3 : x + 3 + (innerW - fw);
-      ctx.fillStyle = fighter.isDummy ? '#9aa7b8' : '#ff5e9c';
-      drawRoundedRect(ctx, fx, y + 3, fw, innerH, innerH / 2);
+      ctx.fillStyle = fighter.isDummy ? '#98a6b8' : '#ff5c9b';
+      drawRoundedRect(ctx, fx, y + 3, fw, innerH, innerH * 0.5);
       ctx.fill();
     }
   }

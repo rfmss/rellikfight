@@ -2,13 +2,32 @@
   --bg-frame: #000000;
   --arena-radius: clamp(18px, 3vw, 34px);
   --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
-  --pink: #ff5e9c;
-  --cyan: #24d2e6;
-  --amber: #ffbe2e;
-  --violet: #a855f7;
-  --snes-body: rgba(34, 38, 48, 0.86);
-  --snes-edge: rgba(255, 255, 255, 0.16);
-  --snes-lit: #ff5e9c;
+
+  /* Cores 100% chapadas estilo Arcade / Super Famicom (ZERO gradientes!) */
+  --snes-plate: #1b1f27;
+  --snes-plate-edge: #353c4a;
+  --snes-cross: #363c48;
+  --snes-cross-side: #181b22;
+  --snes-cross-dimple: #262b35;
+  --snes-groove: #232832;
+
+  --btn-bezel: #171b22;
+  --lp-face: #287ce8;
+  --lp-side: #14448a;
+  --hp-face: #f5bf22;
+  --hp-side: #a3760a;
+  --sp-face: #eb4663;
+  --sp-side: #961e36;
+  --lk-face: #23b56c;
+  --lk-side: #126b3d;
+  --hk-face: #f07628;
+  --hk-side: #99410a;
+  --super-face: #9538eb;
+  --super-side: #571894;
+  --super-ready-face: #ffbe22;
+  --super-ready-side: #b35a00;
+
+  --hud-opacity: 0.95;
 }
 
 * {
@@ -47,19 +66,16 @@ body {
 
 /* =========================================================
    MOLDURA INTENCIONAL: 15% preto de cada lado + 70% central
-   com cantos arredondados (anti-notch & estética própria)
+   com cantos arredondados
    ========================================================= */
 .arena-viewport {
   position: relative;
   width: 70%;
-  height: calc(100% - 14px);
-  max-height: 100%;
+  height: calc(100% - 12px);
   border-radius: var(--arena-radius);
   overflow: hidden;
-  background: #0d4b5a;
-  box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.14),
-    0 12px 36px rgba(0, 0, 0, 0.72);
+  background: #0c4d66;
+  border: 2px solid #242b36;
   touch-action: none;
 }
 
@@ -74,23 +90,22 @@ body {
   position: absolute;
   left: 50%;
   bottom: 14px;
-  transform: translateX(-50%) scale(0.92);
+  transform: translateX(-50%);
   padding: 5px 14px;
   border-radius: 999px;
-  background: rgba(36, 210, 230, 0.24);
-  border: 1.5px solid rgba(36, 210, 230, 0.85);
-  color: #dffbff;
+  background: #103c48;
+  border: 2px solid #28e7ff;
+  color: #e6fdff;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: 0.08em;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 90ms ease, transform 90ms ease;
+  transition: opacity 80ms ease;
 }
 
 .two-finger-badge.active {
   opacity: 1;
-  transform: translateX(-50%) scale(1);
 }
 
 /* =========================================================
@@ -122,103 +137,281 @@ body {
 .brand-pill {
   font-size: 10px;
   font-weight: 900;
-  letter-spacing: 0.16em;
-  color: var(--pink);
+  letter-spacing: 0.14em;
+  color: #ff5c9b;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(255, 94, 156, 0.12);
-  border: 1px solid rgba(255, 94, 156, 0.35);
+  background: #1f111c;
+  border: 1.5px solid #ff5c9b;
   text-align: center;
 }
 
 .util-btn {
   appearance: none;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(16, 22, 30, 0.84);
-  color: #d6e4ec;
+  border: 1.5px solid #394454;
+  background: #141922;
+  color: #dde7f0;
   font-family: var(--ui-font);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.05em;
   padding: 5px 9px;
-  border-radius: 999px;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 #090b10;
   cursor: pointer;
-  transition: transform 80ms ease, background 120ms ease, border-color 120ms ease;
 }
 
 .util-btn strong {
-  color: var(--amber);
+  color: #f5bf22;
 }
 
 .util-btn:active {
-  transform: scale(0.94);
+  transform: translateY(2px);
+  box-shadow: none;
 }
 
 .util-btn.active {
-  border-color: rgba(36, 210, 230, 0.7);
-  background: rgba(20, 74, 88, 0.85);
+  border-color: #28e7ff;
+  background: #113a47;
   color: #ffffff;
 }
 
+.util-btn.util-edit {
+  border-color: #f5bf22;
+  background: #2b2109;
+  color: #ffe388;
+}
+
 /* =========================================================
-   CAMADA DE CONTROLES (pega a tela toda, comendo suave a borda)
+   PAINEL DO EDITOR LIVRE DE CONTROLES (POSIÇÃO + TAMANHO)
+   ========================================================= */
+.hud-editor-panel {
+  position: fixed;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, 68vw);
+  background: #121721;
+  border: 2px solid #28e7ff;
+  border-radius: 14px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 50;
+  box-shadow: 0 6px 0 #07090d;
+}
+
+.hud-editor-panel[hidden] {
+  display: none;
+}
+
+.editor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.editor-title {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #28e7ff;
+}
+
+.preset-pills {
+  display: flex;
+  gap: 5px;
+}
+
+.preset-btn {
+  border: 1.5px solid #445063;
+  background: #1c2432;
+  color: #c8d6e5;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.preset-btn.active {
+  background: #ff5c9b;
+  border-color: #ffffff;
+  color: #1c0c16;
+}
+
+.selected-chip {
+  background: #222c3c;
+  border: 1.5px solid #f5bf22;
+  color: #ffe388;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 3px 7px;
+  border-radius: 6px;
+  min-width: 78px;
+  text-align: center;
+}
+
+.slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #c4d3e0;
+  flex: 1;
+  min-width: 118px;
+}
+
+.slider-wrap input[type='range'] {
+  flex: 1;
+  accent-color: #28e7ff;
+  height: 18px;
+}
+
+.slider-wrap strong {
+  color: #ffffff;
+  min-width: 34px;
+  text-align: right;
+}
+
+.editor-actions {
+  justify-content: flex-end;
+}
+
+.editor-action-btn {
+  border: 1.5px solid #4d596b;
+  background: #222a38;
+  color: #e2ecf5;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  padding: 6px 12px;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 #0a0d12;
+  cursor: pointer;
+}
+
+.editor-action-btn.primary {
+  background: #23b56c;
+  border-color: #88f7bf;
+  color: #092416;
+  box-shadow: 0 2px 0 #0e5932;
+}
+
+/* =========================================================
+   CAMADA DE CONTROLES (LIVREMENTE POSICIONADOS VIA % + SCALE)
    ========================================================= */
 .controls-layer {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 20;
+  z-index: 25;
 }
 
-/* --- D-PAD ESTILO SUPER NINTENDO (ESQUERDA) --- */
-.dpad-zone {
+.hud-control {
   position: fixed;
-  left: max(8px, env(safe-area-inset-left));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  width: clamp(134px, 21vw, 194px);
-  height: clamp(134px, 21vw, 194px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  left: var(--ctrl-x, 12%);
+  top: var(--ctrl-y, 72%);
+  transform: translate(-50%, -50%) scale(var(--ctrl-scale, 1));
+  opacity: var(--hud-opacity);
   pointer-events: auto;
   touch-action: none;
 }
 
-.snes-dpad {
-  position: relative;
-  width: 86%;
-  height: 86%;
+/* Destaque visual durante o Modo Editor Livre */
+.app-shell.editing-hud .hud-control {
+  outline: 2px dashed rgba(255, 255, 255, 0.35);
+  outline-offset: 4px;
+  cursor: grab;
+}
+
+.app-shell.editing-hud .hud-control.selected-control {
+  outline: 3px solid #28e7ff;
+  outline-offset: 6px;
+  z-index: 40;
+}
+
+.app-shell.editing-hud .arena-viewport {
+  opacity: 0.55;
+}
+
+/* =========================================================
+   D-PAD SUPER NINTENDO REALISTA (100% CHAPADO, SEM GRADIENTE)
+   ========================================================= */
+.dpad-zone {
+  width: 158px;
+  height: 158px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.snes-plate {
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  background: var(--snes-plate);
+  border: 3px solid var(--snes-plate-edge);
+  box-shadow: 0 5px 0 #0a0c10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   pointer-events: none;
 }
 
-.dpad-ring {
-  position: absolute;
-  inset: -6%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(16, 20, 28, 0.56) 54%, rgba(16, 20, 28, 0.14) 100%);
-  border: 1.5px solid rgba(255, 255, 255, 0.12);
+.snes-dpad {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  pointer-events: none;
 }
 
+/* Base 3D sólida da cruz SNES */
+.dpad-shadow-v,
+.dpad-shadow-h {
+  position: absolute;
+  background: var(--snes-cross-side);
+  border-radius: 9px;
+}
+
+.dpad-shadow-v {
+  left: 33%;
+  top: 7%;
+  width: 34%;
+  height: 92%;
+}
+
+.dpad-shadow-h {
+  left: 3%;
+  top: 37%;
+  width: 94%;
+  height: 34%;
+}
+
+/* Topo físico da cruz SNES */
 .dpad-cross-v,
 .dpad-cross-h {
   position: absolute;
-  background: var(--snes-body);
-  border: 2px solid var(--snes-edge);
-  border-radius: 12px;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+  background: var(--snes-cross);
+  border: 2px solid #4c5464;
+  border-radius: 8px;
 }
 
 .dpad-cross-v {
   left: 33%;
-  top: 4%;
+  top: 2%;
   width: 34%;
   height: 92%;
 }
 
 .dpad-cross-h {
-  left: 4%;
-  top: 33%;
-  width: 92%;
+  left: 3%;
+  top: 32%;
+  width: 94%;
   height: 34%;
 }
 
@@ -227,289 +420,242 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9px;
-  transition: background 55ms ease, transform 55ms ease;
+  border-radius: 6px;
+  z-index: 2;
 }
 
-.dpad-up {
-  left: 35%;
-  top: 6%;
-  width: 30%;
-  height: 29%;
+.dpad-up    { left: 35%; top: 4%; width: 30%; height: 29%; flex-direction: column; gap: 3px; }
+.dpad-down  { left: 35%; bottom: 8%; width: 30%; height: 29%; flex-direction: column-reverse; gap: 3px; }
+.dpad-left  { left: 5%; top: 34%; width: 29%; height: 30%; flex-direction: row; gap: 3px; }
+.dpad-right { right: 5%; top: 34%; width: 29%; height: 30%; flex-direction: row-reverse; gap: 3px; }
+
+/* Ranhuras táteis clássicas do controle de Super Nintendo */
+.dpad-grooves {
+  display: block;
+  background: var(--snes-groove);
+  border-radius: 2px;
 }
 
-.dpad-down {
-  left: 35%;
-  bottom: 6%;
-  width: 30%;
-  height: 29%;
+.dpad-up .dpad-grooves,
+.dpad-down .dpad-grooves {
+  width: 18px;
+  height: 3px;
+  box-shadow: 0 5px 0 var(--snes-groove);
 }
 
-.dpad-left {
-  left: 6%;
-  top: 35%;
-  width: 29%;
-  height: 30%;
-}
-
-.dpad-right {
-  right: 6%;
-  top: 35%;
-  width: 29%;
-  height: 30%;
+.dpad-left .dpad-grooves,
+.dpad-right .dpad-grooves {
+  width: 3px;
+  height: 18px;
+  box-shadow: 5px 0 0 var(--snes-groove);
 }
 
 .dpad-tri {
   width: 0;
   height: 0;
-  opacity: 0.45;
-  transition: opacity 55ms ease, border-color 55ms ease;
 }
 
 .dpad-up .dpad-tri {
-  border-left: 7px solid transparent;
-  border-right: 7px solid transparent;
-  border-bottom: 10px solid #e2ecf4;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 8px solid #8c96a8;
 }
-
 .dpad-down .dpad-tri {
-  border-left: 7px solid transparent;
-  border-right: 7px solid transparent;
-  border-top: 10px solid #e2ecf4;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 8px solid #8c96a8;
 }
-
 .dpad-left .dpad-tri {
-  border-top: 7px solid transparent;
-  border-bottom: 7px solid transparent;
-  border-right: 10px solid #e2ecf4;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-right: 8px solid #8c96a8;
 }
-
 .dpad-right .dpad-tri {
-  border-top: 7px solid transparent;
-  border-bottom: 7px solid transparent;
-  border-left: 10px solid #e2ecf4;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  border-left: 8px solid #8c96a8;
 }
 
+/* Estado pressionado do braço SNES: acende sólido e afunda */
 .dpad-arm.active {
-  background: rgba(255, 94, 156, 0.48);
-  box-shadow: inset 0 0 12px rgba(255, 94, 156, 0.72);
+  background: #ff5c9b;
+  transform: translateY(2px);
+}
+
+.dpad-arm.active .dpad-grooves {
+  background: #c72e6b;
+  box-shadow: none;
 }
 
 .dpad-arm.active .dpad-tri {
-  opacity: 1;
+  border-bottom-color: #ffffff;
+  border-top-color: #ffffff;
+  border-left-color: #ffffff;
+  border-right-color: #ffffff;
 }
 
 .dpad-center {
   position: absolute;
   left: 35%;
-  top: 35%;
+  top: 34%;
   width: 30%;
   height: 30%;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, rgba(12, 16, 22, 0.92), rgba(46, 52, 64, 0.85));
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--snes-cross-dimple);
+  border: 2px solid #1e222a;
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 3;
 }
 
 .dpad-thumb-dot {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
-  transition: transform 45ms linear, background 70ms ease;
+  background: #4b5466;
 }
 
 .dpad-thumb-dot.active {
-  background: var(--pink);
-  box-shadow: 0 0 10px var(--pink);
+  background: #ff5c9b;
 }
 
-/* Pontinhos discretos das diagonais (acendem suavemente) */
+/* Pontos chapados de diagonal */
 .diag-dot {
   position: absolute;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
-  transition: background 60ms ease, transform 60ms ease;
+  background: #272e3a;
+  border: 1.5px solid #444e60;
 }
 
-.diag-ul { left: 16%; top: 16%; }
-.diag-ur { right: 16%; top: 16%; }
-.diag-dl { left: 16%; bottom: 16%; }
-.diag-dr { right: 16%; bottom: 16%; }
+.diag-ul { left: 12%; top: 12%; }
+.diag-ur { right: 12%; top: 12%; }
+.diag-dl { left: 12%; bottom: 14%; }
+.diag-dr { right: 12%; bottom: 14%; }
 
 .diag-dot.active {
-  background: var(--cyan);
-  transform: scale(1.45);
-  box-shadow: 0 0 8px var(--cyan);
+  background: #28e7ff;
+  border-color: #ffffff;
+  transform: scale(1.35);
 }
 
-/* --- 6 BOTÕES À DIREITA (2 LINHAS x 3 COLUNAS + DESLIZE SUPER) --- */
-.action-cluster {
-  position: fixed;
-  right: max(8px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: clamp(8px, 1.5vh, 14px);
-  pointer-events: auto;
-  touch-action: none;
-}
-
-.btn-row {
+/* =========================================================
+   BOTÕES ARCADE / SUPER FAMICOM FÍSICOS (ZERO GRADIENTES!)
+   ========================================================= */
+.fight-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: none;
+  background: var(--btn-bezel);
+  padding: 5px;
   display: flex;
   align-items: center;
-  gap: clamp(7px, 1.2vw, 13px);
+  justify-content: center;
+  box-shadow: 0 5px 0 #090b0f;
+  cursor: pointer;
 }
 
-/* Leve curvatura ergonômica acompanhando o arco do polegar */
-.btn-row-top {
-  transform: translateX(-6px);
-}
-
-.fight-btn {
+.btn-cap {
   position: relative;
-  width: clamp(52px, 7.6vw, 72px);
-  height: clamp(52px, 7.6vw, 72px);
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.24);
-  background: rgba(22, 28, 38, 0.8);
-  color: #ffffff;
-  font-family: var(--ui-font);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
+  font-family: var(--ui-font);
+  color: #ffffff;
+  border: 2px solid rgba(0, 0, 0, 0.35);
   box-shadow:
-    0 5px 14px rgba(0, 0, 0, 0.52),
-    inset 0 2px 4px rgba(255, 255, 255, 0.16);
-  cursor: pointer;
-  touch-action: none;
-  transition: transform 55ms ease, box-shadow 80ms ease, border-color 80ms ease, background 80ms ease;
+    inset 0 0 0 4px rgba(0, 0, 0, 0.14),
+    0 5px 0 var(--cap-side, #14448a);
+  transform: translateY(-3px);
+  transition: transform 40ms ease, box-shadow 40ms ease;
+}
+
+/* Reflexo sólido chapado de botão arcade côncavo (sem gradiente!) */
+.btn-glint {
+  position: absolute;
+  top: 4px;
+  left: 22%;
+  width: 56%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.36);
+  pointer-events: none;
 }
 
 .fight-btn .btn-code {
-  font-size: clamp(14px, 2vw, 18px);
+  font-size: 16px;
   font-weight: 900;
   line-height: 1;
   letter-spacing: 0.02em;
 }
 
 .fight-btn .btn-sub {
-  font-size: clamp(7.5px, 1vw, 9.5px);
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  opacity: 0.82;
-}
-
-/* Identidade cromática por tipo de golpe */
-.btn-lp {
-  border-color: rgba(100, 224, 255, 0.65);
-  background: radial-gradient(circle at 35% 30%, rgba(36, 178, 214, 0.72), rgba(16, 48, 66, 0.86));
-}
-
-.btn-hp {
-  border-color: rgba(255, 114, 168, 0.72);
-  background: radial-gradient(circle at 35% 30%, rgba(235, 68, 134, 0.76), rgba(82, 18, 46, 0.88));
-}
-
-.btn-sp {
-  border-color: rgba(255, 198, 56, 0.82);
-  background: radial-gradient(circle at 35% 30%, rgba(245, 162, 24, 0.82), rgba(88, 48, 8, 0.9));
-}
-
-.btn-lk {
-  border-color: rgba(94, 234, 174, 0.65);
-  background: radial-gradient(circle at 35% 30%, rgba(24, 176, 124, 0.72), rgba(12, 54, 42, 0.86));
-}
-
-.btn-hk {
-  border-color: rgba(255, 142, 84, 0.72);
-  background: radial-gradient(circle at 35% 30%, rgba(232, 98, 42, 0.76), rgba(82, 30, 12, 0.88));
-}
-
-.btn-wild {
-  border-color: rgba(196, 132, 255, 0.78);
-  background: radial-gradient(circle at 35% 30%, rgba(142, 68, 232, 0.76), rgba(46, 18, 86, 0.9));
-}
-
-.fight-btn.pressed {
-  transform: scale(0.89);
-  filter: brightness(1.25);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65), 0 0 14px rgba(255, 255, 255, 0.35);
-}
-
-/* Estado AUTO-COMBO ativo no botão Coringa */
-.btn-wild.auto-on {
-  border-color: #ffffff;
-  background: radial-gradient(circle at 35% 30%, #c056ff, #6b21a8);
-  box-shadow:
-    0 0 0 3px rgba(192, 86, 255, 0.42),
-    0 0 18px rgba(192, 86, 255, 0.85);
-}
-
-/* Estado SUPER PRONTO: pulsa o trilho SP -> Coringa */
-.super-rail {
-  position: absolute;
-  right: calc(clamp(52px, 7.6vw, 72px) * 0.5 - 16px);
-  top: 50%;
-  transform: translateY(-50%);
-  width: 32px;
-  height: 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 4;
-  opacity: 0.25;
-  transition: opacity 150ms ease, transform 150ms ease;
-}
-
-.rail-arrow {
-  font-size: 13px;
-  line-height: 1;
-  color: var(--amber);
-  text-shadow: 0 0 8px rgba(255, 190, 46, 0.9);
-}
-
-.rail-label {
-  font-size: 7px;
+  font-size: 8px;
   font-weight: 900;
-  letter-spacing: 0.08em;
-  color: #fff3c4;
-  background: rgba(0, 0, 0, 0.72);
-  padding: 1px 4px;
-  border-radius: 4px;
+  letter-spacing: 0.05em;
+  opacity: 0.92;
 }
 
-.action-cluster.super-ready .super-rail {
-  opacity: 1;
-  animation: superPulse 900ms ease-in-out infinite;
+/* Cores chapadas estilo controle Super Famicom / Gabinete Arcade */
+.btn-lp .btn-cap {
+  background: var(--lp-face);
+  --cap-side: var(--lp-side);
 }
 
-.action-cluster.super-ready .btn-sp {
-  box-shadow: 0 0 18px rgba(255, 190, 46, 0.85), inset 0 2px 6px rgba(255, 255, 255, 0.4);
-  border-color: #fff3b0;
+.btn-hp .btn-cap {
+  background: var(--hp-face);
+  --cap-side: var(--hp-side);
+  color: #1f1604;
 }
 
-.action-cluster.super-dragging .super-rail {
-  opacity: 1;
-  transform: translateY(-42%) scale(1.25);
+.btn-sp .btn-cap {
+  background: var(--sp-face);
+  --cap-side: var(--sp-side);
 }
 
-.action-cluster.super-dragging .btn-wild {
-  border-color: var(--amber);
-  box-shadow: 0 0 22px rgba(255, 190, 46, 0.95);
+.btn-lk .btn-cap {
+  background: var(--lk-face);
+  --cap-side: var(--lk-side);
 }
 
-@keyframes superPulse {
-  0%, 100% { transform: translateY(-54%); }
-  50% { transform: translateY(-44%); }
+.btn-hk .btn-cap {
+  background: var(--hk-face);
+  --cap-side: var(--hk-side);
+}
+
+.btn-super .btn-cap {
+  background: var(--super-face);
+  --cap-side: var(--super-side);
+}
+
+/* Ação física de apertar o botão arcade: afunda 4px! */
+.fight-btn.pressed .btn-cap {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 0 0 4px rgba(0, 0, 0, 0.24),
+    0 1px 0 var(--cap-side, #14448a);
+}
+
+/* Estado HYPER PRONTO (cor sólida vibrante + borda branca pulsante, sem blur pesado!) */
+.btn-super.super-ready .btn-cap {
+  background: var(--super-ready-face);
+  --cap-side: var(--super-ready-side);
+  color: #241000;
+  border: 2.5px solid #ffffff;
+  animation: hyperBounce 700ms steps(2, end) infinite;
+}
+
+@keyframes hyperBounce {
+  0%, 100% { border-color: #ffffff; }
+  50% { border-color: #ff3b9a; }
 }
 
 /* =========================================================
@@ -519,7 +665,7 @@ body {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(0, 0, 0, 0.92);
+  background: rgba(0, 0, 0, 0.94);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -533,22 +679,21 @@ body {
 .portrait-card {
   max-width: 310px;
   text-align: center;
-  background: #101822;
-  border: 2px solid rgba(36, 210, 230, 0.45);
-  border-radius: 22px;
-  padding: 24px 20px;
+  background: #121822;
+  border: 2px solid #28e7ff;
+  border-radius: 20px;
+  padding: 22px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
 .rotate-icon {
-  font-size: 36px;
+  font-size: 34px;
 }
 
 .portrait-card h2 {
   font-size: 18px;
-  color: #ffffff;
 }
 
 .portrait-card p {
@@ -560,33 +705,10 @@ body {
 .portrait-btn {
   margin-top: 6px;
   padding: 10px 16px;
-  border-radius: 999px;
-  border: 1.5px solid var(--pink);
-  background: rgba(255, 94, 156, 0.2);
+  border-radius: 10px;
+  border: 2px solid #ff5c9b;
+  background: #331325;
   color: #ffffff;
-  font-weight: 800;
+  font-weight: 900;
   font-size: 13px;
-}
-
-/* Ajuste para telas muito baixas em paisagem (celulares compactos) */
-@media (max-height: 410px) {
-  .dpad-zone {
-    width: 124px;
-    height: 124px;
-    bottom: 6px;
-  }
-
-  .action-cluster {
-    bottom: 6px;
-    gap: 6px;
-  }
-
-  .fight-btn {
-    width: 48px;
-    height: 48px;
-  }
-
-  .arena-viewport {
-    height: calc(100% - 8px);
-  }
 }
