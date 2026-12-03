@@ -49,6 +49,8 @@ const POSE = {
   flSx: 12, flSy: -30, flEx: 20, flEy: -8,
   hasSmear: false,
   smearX1: 0, smearY1: 0, smearX2: 0, smearY2: 0, smearColor: '#ffffff',
+  isJumpBall: false,
+  ballAngle: 0,
   eyes: 'normal'
 };
 
@@ -66,6 +68,8 @@ function computePose(fighter, tick) {
   p.blSx = -12; p.blSy = -30 + idleBob * 0.4; p.blEx = -18; p.blEy = -8;
   p.flSx = 12;  p.flSy = -30 + idleBob * 0.4; p.flEx = 20;  p.flEy = -8;
   p.hasSmear = false;
+  p.isJumpBall = false;
+  p.ballAngle = 0;
   p.eyes = 'normal';
 
   if (fighter.state === 'ROLL') {
@@ -103,12 +107,14 @@ function computePose(fighter, tick) {
   }
 
   if (fighter.state === 'JUMP') {
-    p.bodyY = -70; p.bodyTilt = fighter.vy < 0 ? 0.14 : -0.06;
-    p.blSx = -12; p.blSy = -34; p.blEx = -22; p.blEy = -16;
-    p.flSx = 12;  p.flSy = -34; p.flEx = 18;  p.flEy = -20;
-    p.baSx = -12; p.baSy = -86; p.baEx = -24; p.baEy = -106;
-    p.faSx = 12;  p.faSy = -86; p.faEx = 28;  p.faEy = -104;
-    p.eyes = fighter.isSuperJumping ? 'focus' : 'normal';
+    const spinDir = fighter.vx * fighter.facing < -0.5 ? -1 : 1;
+    const spinSpeed = fighter.isSuperJumping ? 0.56 : 0.4;
+    p.isJumpBall = true;
+    p.bodyY = -58;
+    p.bodyW = 58;
+    p.bodyH = 58;
+    p.ballAngle = fighter.stateFrame * spinSpeed * spinDir;
+    p.eyes = 'focus';
     return p;
   }
 
@@ -580,6 +586,54 @@ export class GameRenderer {
     ctx.save();
     ctx.translate(fighter.x, fighter.y);
     ctx.scale(fighter.facing * fighter.scaleX, fighter.scaleY);
+
+    // Pulo em bolinha giratória estilo arcade / liga mórfica!
+    if (pose.isJumpBall) {
+      const r = 30;
+      ctx.save();
+      ctx.translate(0, pose.bodyY);
+      ctx.rotate(pose.ballAngle);
+
+      // Esfera chapada com contorno forte
+      ctx.fillStyle = base;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Faixa interna cel-shaded que gira junto para dar leitura deliciosa de rotação!
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 3, 0.35, Math.PI + 0.35);
+      ctx.fill();
+
+      // Brilho chapado girando na bolinha
+      ctx.fillStyle = light;
+      ctx.beginPath();
+      ctx.ellipse(-6, -13, 11, 5.5, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Contorno externo nítido
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Dois arcos externos de velocidade giratória (ciano no Super Jump, branco no pulo normal)
+      ctx.strokeStyle = fighter.isSuperJumping ? '#28e7ff' : '#ffffff';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 7, -0.6, 0.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 7, Math.PI - 0.6, Math.PI + 0.85);
+      ctx.stroke();
+
+      ctx.restore();
+      ctx.restore();
+      return;
+    }
 
     // 1. Membros traseiros
     drawCapsuleLimb(ctx, pose.blSx, pose.blSy, pose.blEx, pose.blEy, 18, shade, outline);
