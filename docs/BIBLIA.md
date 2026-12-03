@@ -1,20 +1,19 @@
-# Rellik Fight — Bíblia Viva do Projeto (v0.5)
+# Rellik Fight — Bíblia Viva do Projeto (v0.6)
 
 ## 1. Visão Geral e Engenharia Zero-GC (Anti-Crash Mobile)
 - **Nome:** **Rellik Fight** (`https://rafa.pro.br/rellikfight/`).
 - **Filosofia:** Fluidez absoluta a 60 Hz, visual 100% chapado (*cel-shaded / Arcade / Super Nintendo*, zero gradientes), conforto soberano para o jogador (botões totalmente configuráveis) e arquitetura **carrega tudo e reutiliza** (*Object Pooling* de partículas/projéteis, samples reais CC0 decodificados uma única vez em `AudioBuffer`, cenário estático WebP de 71 KB com micro-animações leves, zero `ctx.clip()` por frame, DPR limitado e pausa automática em aba oculta).
 
-## 1.1 Cenário Brazilcore, Camada Acetato (Fiona Staples) & Áudio Arcade (v0.5)
-- **Cenário "Barzinho de Esquina" (`assets/stage-barzinho.webp`, 71 KB) + Camada Acetato "Teatrinho de Papel" (`123 KB` no total):**
-  - Calçada brasileira com boteco, varal de lâmpadas piscando e bem-te-vi.
-  - **Camada Acetato estilo Fiona Staples (*Saga*):** torcida à esquerda com **camisas da seleção verde e amarela** (`crowd-left.webp` + braço articulado `crowd-left-arm.webp`), torcida à direita com **camisas/acessórios vermelhos e estrela branca** (`crowd-right.webp` + braço articulado `crowd-right-arm.webp`) e **cachorro vira-lata caramelo brasileiro** (`caramelo.webp` + rabo articulado `caramelo-tail.webp`), com movimentos mínimos de respiração e braço/rabo estilo teatrinho de papel.
-- **Personagem Rosa "3 Bolas de Sinuca dentro de um Balão" + *Animator's Survival Kit*:**
-  - Silhueta unificada contínua em 2 passadas sem contornos internos colidindo (Cabeça, Peito e Quadril moldam a membrana elástica de látex com plasticidade total).
-  - Todos os golpes e o Dash seguem os **3 estados mínimos** (*Antecipação/Inércia* → *Extremo/Smear* → *Assentamento/Follow-through*).
-- **Movimentação & Física Aérea Autêntica:**
-  - **Dash Pra Frente / Backdash** via duplo toque (`→→` / `←←`) ou **swipe rápido** (no D-pad ou na arena), com som dedicado e cancelável em ataque/pulo.
-  - **Super Jump MvC** girando o direcional de baixo para cima (`↓ → ↑` / giro por baixo) a qualquer momento.
-  - **Jump-in limpo:** no ar sem acerto em alvo suspenso, a gravidade puxa o herói para pousar e emendar combo no chão (sem flutuação infinita no vazio); *Air Rave* só suspende ao conectar golpes em oponente no ar.
+## 1.1 Cenário Brazilcore, Camada Acetato (Fiona Staples) & Áudio Real de Luta (v0.6)
+- **Cenário "Barzinho de Esquina" (`assets/stage-barzinho.webp`, 71 KB) + Camada Acetato (`139 KB` no total):**
+  - Torcida esquerda (seleção verde/amarela) e direita (vermelha com estrela branca) e **cachorro caramelo brasileiro** no estilo Fiona Staples (*Saga*), firmes no chão sem pular nas colisões (apenas respiração e 1 braço/rabo articulado).
+  - **Mesa de Bar (`assets/bar-table.webp`, 16 KB)** com garrafa de cerveja 600ml, dois copos americanos e pratinho de bolinhos de feijoada — **chacoalha, trepida e espirra espuma** a cada golpe pesado, *Ground Slam* e *Optic Blast*!
+- **Hero Rosa — Fall Guy Autoral no Estilo Balão:**
+  - Corpo de feijão gordinho contínuo sem linhas pretas internas colidindo, bracinhos e perninhas curtos que esticam como borracha na hora de bater/chutar e **rostinho autoral simpático** (sobrancelhas móveis, bochechinhas, expressão de esforço na luta e **olhos arregalados no talo** no Especial!).
+- **Especial `★ HYPER` — MEGA OPTIC BLAST (estilo Ciclope MvC2) — 48 HITS:**
+  - O boneco arregala os olhos, transforma-se metamorficamente no canhão do feixe gigante (+1s de duração), entrega **48 hits** contínuos com *HYPER FINISH* explosivo e volta elástico ao formato normal.
+- **Áudio Real de Luta CC0 (`assets/sfx/`, 31 `.ogg` Mono 44.1 kHz, ~216 KB):**
+  - Socos e pancadas reais (`37 hits/punches` by Independent.nu — OpenGameArt CC0), cortes marciais (`Swishes Sound Pack` & `Battle Sound Effects` CC0), raio contínuo do *Optic Blast* (`Laser Beam` CC0), explosões e efeitos (`50 CC0 Sci-Fi/Retro SFX`) + passos/UI Kenney CC0.
 - **Motor `AudioManager` Zero-GC (`src/audio.js`):**
   - **29 SFX reais CC0 1.0 Public Domain em `.ogg` Mono 44.1 kHz (~180 KB no total)** provenientes dos pacotes **Kenney Impact Sounds, RPG Audio, Sci-Fi Sounds e Interface Sounds (CC0)** — cobrindo movimentação completa (passos, dash/rolamento, pulo, aterrissagem, knockdown, levantar), 4 níveis de *whoosh*, 5 tipos de impacto + *Launcher* e *Ground Slam*, 3 níveis de defesa, especiais e interface.
   - **Pool fixo de 12 canais (`GainNode` + `StereoPannerNode`)** pré-alocados no `unlock()`, com *panning* espacial suave acompanhando a posição `x` dos lutadores na arena.

@@ -48,6 +48,8 @@ export const SFX_MANIFEST = {
   special_fireball_hit: './assets/sfx/special_fireball_hit.ogg',
   special_clash: './assets/sfx/special_clash.ogg',
   special_super_flash: './assets/sfx/special_super_flash.ogg',
+  special_optic_beam: './assets/sfx/special_optic_beam.ogg',
+  special_beam_tick: './assets/sfx/special_beam_tick.ogg',
   special_hyper_finish: './assets/sfx/special_hyper_finish.ogg',
 
   // Interface
@@ -411,9 +413,7 @@ export class AudioManager {
     } else if (tier === 'sweep') {
       this._playSample('hit_sweep', { volume: 0.88, x });
     } else if (tier === 'heavy') {
-      this._playSample('hit_heavy', { volume: 0.96, x });
-      // Micro-camada seca para estalo de impacto arcade
-      this._playSample('hit_light', { volume: 0.32, rate: 1.22, x });
+      this._playSample('hit_heavy', { volume: 0.98, x });
       this.duckBgm(0.65, 0.35);
     } else if (tier === 'medium') {
       this._playSample('hit_medium', { volume: 0.84, x });
@@ -468,14 +468,22 @@ export class AudioManager {
 
   playHyperDrama(x) {
     this._playSample('special_super_flash', { volume: 0.96, pitchMin: 0.98, pitchMax: 1.02, x });
-    this._playSample('hit_launcher', { volume: 0.60, rate: 0.82, delay: 0.04, pitchMin: 0.98, pitchMax: 1.02, x });
-    this.duckBgm(1.15, 0.30);
+    this.duckBgm(2.6, 0.25);
     this.playVoice('voice_super_start', x);
+  }
+
+  playOpticBeam(x) {
+    this._playSample('special_optic_beam', { volume: 0.94, pitchMin: 0.99, pitchMax: 1.01, volMin: 1.0, volMax: 1.0, x });
+    this.duckBgm(2.2, 0.25);
+  }
+
+  playBeamTick(x) {
+    this._playSample('special_beam_tick', { volume: 0.42, pitchMin: 0.92, pitchMax: 1.12, x });
   }
 
   playHyperFinish(x) {
     this._playSample('special_hyper_finish', { volume: 1.0, pitchMin: 0.98, pitchMax: 1.02, x });
-    this._playSample('hit_heavy', { volume: 0.82, rate: 0.80, x });
+    this._playSample('hit_heavy', { volume: 0.78, rate: 0.85, x });
     this.duckBgm(1.2, 0.30);
     this.playAnnouncer('announcer_hyper_finish');
   }

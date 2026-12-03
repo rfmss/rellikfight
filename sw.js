@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rellik-fight-v0.5';
+const CACHE_NAME = 'rellik-fight-v0.6';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const ASSETS = [
   './assets/crowd-left-arm.webp',
   './assets/crowd-right.webp',
   './assets/crowd-right-arm.webp',
+  './assets/bar-table.webp',
   './assets/caramelo.webp',
   './assets/caramelo-tail.webp',
   './assets/sfx/guard_crush.ogg',
@@ -33,6 +34,8 @@ const ASSETS = [
   './assets/sfx/special_fireball_cast.ogg',
   './assets/sfx/special_fireball_hit.ogg',
   './assets/sfx/special_hyper_finish.ogg',
+  './assets/sfx/special_optic_beam.ogg',
+  './assets/sfx/special_beam_tick.ogg',
   './assets/sfx/special_super_flash.ogg',
   './assets/sfx/ui_confirm.ogg',
   './assets/sfx/ui_cursor.ogg',

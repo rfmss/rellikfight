@@ -30,6 +30,8 @@ export class Fighter {
     this.moveHasHit = false;
     this.moveHitConnected = false;
     this.projectileSpawned = false;
+    this.beamHitsDealt = 0;
+    this.beamHitCooldown = 0;
     this.canSuperJumpCancel = false;
     this.isSuperJumping = false;
     this.pendingGroundBounce = false;
@@ -314,6 +316,8 @@ export class Fighter {
     this.moveHasHit = false;
     this.moveHitConnected = false;
     this.projectileSpawned = false;
+    this.beamHitsDealt = 0;
+    this.beamHitCooldown = 0;
     this.canSuperJumpCancel = false;
     this.crouching = move.id.startsWith('CROUCH_');
 
@@ -341,10 +345,10 @@ export class Fighter {
     this.triggerSquash(1.16, 0.88);
 
     if (move.id === 'SUPER') {
-      // No ar, pausa levemente a queda para o Hyper Beam sair estiloso!
+      // No ar, pausa a queda para o Mega Optic Blast varrer a tela estiloso!
       if (!this.grounded) {
-        this.vy = -2.0;
-        this.vx *= 0.2;
+        this.vy = 0;
+        this.vx = 0;
       }
       callbacks.onSuperStart(this, move);
     } else if (move.id === 'SP' || move.id === 'AIR_SP') {
@@ -490,6 +494,16 @@ export class Fighter {
     if (this.state === 'ATTACK' && this.currentMove) {
       this.moveFrame++;
       const m = this.currentMove;
+
+      // Durante o Mega Optic Blast no ar, flutua firme segurando o recuo do feixe!
+      if (m.beam && !this.grounded && this.moveFrame < m.startup + m.active) {
+        this.vy = 0;
+        this.vx *= 0.6;
+      }
+
+      if (m.beam && this.moveFrame === m.startup && callbacks.onBeamFire) {
+        callbacks.onBeamFire(this, m);
+      }
 
       if (m.projectile && !this.projectileSpawned && this.moveFrame === m.startup) {
         this.projectileSpawned = true;

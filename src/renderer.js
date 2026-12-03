@@ -1,7 +1,7 @@
-// Rellik Fight v0.5 — Renderizador Zero-GC:
-// - Personagem Rosa "3 Bolas de Sinuca dentro de um Balão" (silhueta unificada sem contornos internos!)
-// - Animação em 3 estados mínimos (Animator's Survival Kit: Antecipação/Inércia -> Extremo/Smear -> Assentamento)
-// - Camada Acetato "Teatrinho de Papel" estilo Fiona Staples (torcida Verde/Amarelo + Vermelho/Estrela + Caramelo)
+// Rellik Fight v0.6 — Renderizador Zero-GC:
+// - Hero: Fall Guy Autoral no estilo "Balão" (feijão gordinho sem contornos internos, membros curtos que esticam na pancada, rostinho simpático próprio)
+// - Especial: Mega Optic Blast (Ciclope / MvC2) — 48 HITS + metamorfose de ida e volta + olhos arregalados!
+// - Camada Acetato estilo Fiona Staples: torcida firme no chão (sem pular!), caramelo abanando o rabo e Mesa de Bar com cerveja & bolinhos de feijoada que chacoalha a cada pancada!
 
 import { PALETTE, STAGE } from './constants.js';
 
@@ -13,10 +13,10 @@ const BAR_BULBS = [
   [0.542, 0.534], [0.576, 0.541]
 ];
 
-// Geometria exata das peças articuladas da Camada Acetato (Teatrinho de Papel)
+// Geometria exata da Camada Acetato (Teatrinho de Papel — estilo Fiona Staples)
 const ACETATE_PARTS = {
   crowdLeft: {
-    x: 48, yBase: 365, w: 218, h: 161,
+    x: 42, yBase: 365, w: 214, h: 158,
     arm: {
       pivotBaseX: 0.8780, pivotBaseY: 0.2460,
       rectW: 0.1333, rectH: 0.2684,
@@ -24,15 +24,18 @@ const ACETATE_PARTS = {
     }
   },
   crowdRight: {
-    x: 572, yBase: 366, w: 220, h: 172,
+    x: 582, yBase: 366, w: 216, h: 169,
     arm: {
       pivotBaseX: 0.9180, pivotBaseY: 0.2280,
       rectW: 0.0917, rectH: 0.2427,
       pivotPartX: 0.5827, pivotPartY: 0.9396
     }
   },
+  barTable: {
+    x: 342, yBase: 374, w: 86, h: 110
+  },
   caramelo: {
-    x: 438, yBase: 372, w: 50, h: 72,
+    x: 452, yBase: 372, w: 50, h: 72,
     tail: {
       pivotBaseX: 0.8050, pivotBaseY: 0.7850,
       rectW: 0.2545, rectH: 0.2508,
@@ -68,10 +71,10 @@ function drawCapsuleLimb(ctx, x1, y1, x2, y2, thickness, fill, outline) {
 }
 
 /**
- * Desenha uma ponte elástica suave ("membrana de balão") envolvendo duas bolas (x1,y1,r1) e (x2,y2,r2).
- * Usa tangentes externas + leve cintura orgânica via curva quadrática — ZERO linhas internas!
+ * Ponte convexa/suave da membrana do balão envolvendo duas massas (sem estrangular pescoço/cintura!).
+ * Com pinch levemente negativo (-0.05), cria o volume gordinho contínuo de um Fall Guy!
  */
-function fillBalloonBridge(ctx, x1, y1, r1, x2, y2, r2, waistPinch) {
+function fillBeanBridge(ctx, x1, y1, r1, x2, y2, r2, bulge) {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const dist = Math.hypot(dx, dy);
@@ -94,14 +97,13 @@ function fillBalloonBridge(ctx, x1, y1, r1, x2, y2, r2, waistPinch) {
   const p4x = x1 + Math.cos(a2) * r1;
   const p4y = y1 + Math.sin(a2) * r1;
 
-  // Ponto médio com leve tensão de látex (cintura elástica do balão)
   const midX = (x1 + x2) * 0.5;
   const midY = (y1 + y2) * 0.5;
-  const pinch = waistPinch || 0.14;
-  const c1x = (p1x + p2x) * 0.5 + (midX - (p1x + p2x) * 0.5) * pinch;
-  const c1y = (p1y + p2y) * 0.5 + (midY - (p1y + p2y) * 0.5) * pinch;
-  const c2x = (p3x + p4x) * 0.5 + (midX - (p3x + p4x) * 0.5) * pinch;
-  const c2y = (p3y + p4y) * 0.5 + (midY - (p3y + p4y) * 0.5) * pinch;
+  const k = bulge !== undefined ? bulge : -0.05; // Negativo = barriguinha fofa sem pescoço!
+  const c1x = (p1x + p2x) * 0.5 + (midX - (p1x + p2x) * 0.5) * k;
+  const c1y = (p1y + p2y) * 0.5 + (midY - (p1y + p2y) * 0.5) * k;
+  const c2x = (p3x + p4x) * 0.5 + (midX - (p3x + p4x) * 0.5) * k;
+  const c2y = (p3y + p4y) * 0.5 + (midY - (p3y + p4y) * 0.5) * k;
 
   ctx.beginPath();
   ctx.moveTo(p1x, p1y);
@@ -123,54 +125,47 @@ function strokeBalloonLimb(ctx, x1, y1, cx, cy, x2, y2, width) {
 }
 
 // =========================================================
-// OBJETO DE POSE ÚNICO (ZERO-GC):
-// Guarda as 3 "bolas de sinuca" (Head, Chest, Hip) + membros elásticos
-// + estados de animação (Antecipação / Extremo / Assentamento)
+// OBJETO DE POSE ÚNICO (ZERO-GC) — FALL GUY AUTORAL NO BALÃO
+// 3 pontos internos bem sobrepostos formam um feijão gordinho único que dobra em C/S!
 // =========================================================
 const POSE = {
-  // 3 Bolas de Sinuca internas do Balão
-  headX: 4, headY: -108, headR: 22,
-  chestX: 2, chestY: -72, chestR: 26,
-  hipX: -2, hipY: -36, hipR: 24,
+  // Centros internos do feijão (bem próximos para formar pílula gordinha contínua!)
+  topX: 3, topY: -96, topR: 26,
+  midX: 1, midY: -69, midR: 30,
+  botX: -1, botY: -41, botR: 30,
 
-  // Legacy body fields (para Dummy cinza)
+  // Campos legados para o Dummy cinza
   bodyX: 0, bodyY: -66, bodyTilt: 0, bodyW: 54, bodyH: 88,
 
-  // Membros (origem -> cotovelo/joelho -> ponta)
-  baSx: -10, baSy: -78, baCx: -18, baCy: -62, baEx: 10, baEy: -58,
-  faSx: 12,  faSy: -78, faCx: 18,  faCy: -64, faEx: 34, faEy: -70,
-  blSx: -12, blSy: -32, blCx: -18, blCy: -18, blEx: -20, blEy: -8,
-  flSx: 10,  flSy: -32, flCx: 18,  flCy: -18, flEx: 22,  flEy: -8,
+  // Bracinhos e perninhas curtos e gordinhos (que esticam como borracha ao bater/chutar!)
+  baSx: -12, baSy: -72, baCx: -14, baCy: -62, baEx: 8,  baEy: -58,
+  faSx: 14,  faSy: -70, faCx: 20,  faCy: -62, faEx: 27, faEy: -66,
+  blSx: -12, blSy: -30, blCx: -15, blCy: -18, blEx: -16, blEy: -9,
+  flSx: 12,  flSy: -30, flCx: 15,  flCy: -18, flEx: 17,  flEy: -9,
 
-  // Espessuras elásticas
-  faW: 18, baW: 16, flW: 20, blW: 18,
+  faW: 17, baW: 15, flW: 19, blW: 17,
+  fistR: 0, // Engrossa a ponta da mão/pé no extremo elástico!
 
-  // Smear de ação extrema (Animator's Survival Kit)
   hasSmear: false,
   smearX1: 0, smearY1: 0, smearX2: 0, smearY2: 0, smearColor: '#ffffff',
   isJumpBall: false,
   ballAngle: 0,
-  eyes: 'normal'
+  opticMorph: 0, // 0 = normal, 0..1 = virando canhão Optic Blast, -1..0 = voltando metamórfico!
+  face: 'normal' // 'normal' | 'blink' | 'focus' | 'effort' | 'wide' | 'hurt' | 'relief'
 };
 
-// Auxiliar de curva de 3 estados (Animator's Survival Kit):
-// Retorna um valor contínuo onde:
-// - Startup (Inércia / Antecipação): vai para NEGATIVO (-0.55..-0.85) puxando contra o golpe!
-// - Active (Extremo / Breakdown): dispara para +1.05 (overshoot elástico!)
-// - Recovery (Assentamento / Follow-through): desacelera suavemente de +0.85 -> 0
+// Curva de 3 estados (The Animator's Survival Kit):
+// Startup -> Negativo (Antecipação/Inércia) | Active -> +1.08 (Extremo elástico) | Recovery -> 0 (Assentamento)
 function computeThreeStateFactor(moveFrame, m) {
   if (moveFrame < m.startup) {
     const t = moveFrame / Math.max(1, m.startup);
-    // Ease-out na antecipação: comprime rápido e segura a mola
     return -Math.sin(t * Math.PI * 0.5) * 0.72;
   }
   if (moveFrame < m.startup + m.active) {
     const t = (moveFrame - m.startup) / Math.max(1, m.active);
-    // Extremo com leve overshoot no 1º frame ativo!
     return 1.08 - t * 0.10;
   }
   const t = Math.min(1, (moveFrame - m.startup - m.active) / Math.max(1, m.recovery));
-  // Assentamento elástico com leve retorno suave
   return (1 - t) * (1 - t) * 0.82;
 }
 
@@ -178,84 +173,78 @@ function computePose(fighter, tick) {
   const p = POSE;
   const phaseOffset = fighter.isDummy ? 1.8 : 0;
   const breath = Math.sin(tick * 0.1 + phaseOffset);
-  const idleBob = breath * 3.6;
-  const lagBob = Math.sin(tick * 0.1 + phaseOffset - 0.55) * 3.2; // Follow-through na cabeça!
+  const idleBob = breath * 3.2;
+  const lagBob = Math.sin(tick * 0.1 + phaseOffset - 0.5) * 2.8;
+  const velDrag = Math.max(-9, Math.min(9, -fighter.vx * fighter.facing * 0.55));
 
-  // Inércia horizontal sutil das bolas internas
-  const velDrag = Math.max(-10, Math.min(10, -fighter.vx * fighter.facing * 0.65));
+  // === CORPO BASE: FEIJÃO GORDINHO FALL GUY (BASE CHEINHA + TOPO REDONDINHO SEM PESCOÇO) ===
+  p.botX = -1;
+  p.botY = -41 + idleBob * 0.4;
+  p.botR = 30;
 
-  // Posição base das 3 Bolas de Sinuca (guarda relaxada e elástica)
-  p.hipX = -2;
-  p.hipY = -36 + idleBob * 0.45;
-  p.hipR = 23;
+  p.midX = 1 + velDrag * 0.2;
+  p.midY = -69 + idleBob * 0.85;
+  p.midR = 30;
 
-  p.chestX = 3 + velDrag * 0.25;
-  p.chestY = -72 + idleBob;
-  p.chestR = 26;
+  p.topX = 3 + velDrag * 0.4;
+  p.topY = -96 + lagBob;
+  p.topR = 26;
 
-  p.headX = 6 + velDrag * 0.5;
-  p.headY = -110 + lagBob;
-  p.headR = 22;
-
-  // Campos legados para o Dummy
+  // Dummy legacy
   p.bodyX = 0; p.bodyY = -66 + idleBob; p.bodyTilt = 0.04; p.bodyW = 54; p.bodyH = 88;
 
-  // Membros padrão
-  p.baSx = p.chestX - 10; p.baSy = p.chestY - 6; p.baCx = -8; p.baCy = -58 + idleBob; p.baEx = 14; p.baEy = -62 + idleBob;
-  p.faSx = p.chestX + 10; p.faSy = p.chestY - 4; p.faCx = 20; p.faCy = -58 + idleBob; p.faEx = 34; p.faEy = -72 + lagBob;
-  p.blSx = p.hipX - 10;   p.blSy = p.hipY + 6;   p.blCx = -20; p.blCy = -20; p.blEx = -22; p.blEy = -9;
-  p.flSx = p.hipX + 10;   p.flSy = p.hipY + 6;   p.flCx = 18;  p.flCy = -20; p.flEx = 22;  p.flEy = -9;
-  p.faW = 18; p.baW = 16; p.flW = 20; p.blW = 18;
+  // Bracinhos e perninhas curtinhos & fofinhos no repouso!
+  p.baSx = p.midX - 12; p.baSy = p.midY - 3; p.baCx = -8;  p.baCy = -58 + idleBob; p.baEx = 10; p.baEy = -60 + idleBob;
+  p.faSx = p.midX + 13; p.faSy = p.midY - 2; p.faCx = 20;  p.faCy = -60 + idleBob; p.faEx = 27; p.faEy = -66 + lagBob;
+  p.blSx = p.botX - 12; p.blSy = p.botY + 11; p.blCx = -15; p.blCy = -18; p.blEx = -16; p.blEy = -9;
+  p.flSx = p.botX + 12; p.flSy = p.botY + 11; p.flCx = 16;  p.flCy = -18; p.flEx = 17;  p.flEy = -9;
+  p.faW = 17; p.baW = 15; p.flW = 19; p.blW = 17;
+  p.fistR = 0;
 
   p.hasSmear = false;
   p.isJumpBall = false;
   p.ballAngle = 0;
-  p.eyes = (tick % 210 > 203) ? 'blink' : 'normal';
+  p.opticMorph = 0;
+  p.face = (tick % 200 > 193) ? 'blink' : 'normal';
 
-  // === DASH (3 estados mínimos: Inércia -> Torpedo Esticado -> Freio/Assentamento!) ===
+  // === DASH (3 estados: Inércia -> Feijão Torpedo -> Freio) ===
   if (fighter.state === 'DASH') {
     const total = fighter.dashForward ? 12 : 11;
     const t = Math.min(1, fighter.stateFrame / total);
-    p.eyes = 'focus';
+    p.face = 'effort';
 
     if (fighter.dashForward) {
       if (t < 0.25) {
-        // Estado 1: Inércia — quadril arranca, cabeça atrasa esticando o balão!
-        p.hipX = 14; p.hipY = -36; p.hipR = 23;
-        p.chestX = 4; p.chestY = -64; p.chestR = 25;
-        p.headX = -10; p.headY = -92; p.headR = 21;
+        p.botX = 12; p.botY = -40; p.botR = 30;
+        p.midX = 4;  p.midY = -65; p.midR = 29;
+        p.topX = -6; p.topY = -90; p.topR = 25;
       } else if (t < 0.72) {
-        // Estado 2: Movimento Intermediário — linha de ação horizontal veloz!
-        p.hipX = -14; p.hipY = -44; p.hipR = 22;
-        p.chestX = 14; p.chestY = -60; p.chestR = 25;
-        p.headX = 36; p.headY = -74; p.headR = 21;
-        p.faEx = 52; p.faEy = -66; p.faCx = 32; p.faCy = -64;
-        p.baEx = -30; p.baEy = -52; p.baCx = -12; p.baCy = -58;
-        p.blEx = -42; p.blEy = -14; p.blCx = -28; p.blCy = -28;
-        p.flEx = 10; p.flEy = -10; p.flCx = 4; p.flCy = -26;
+        p.botX = -12; p.botY = -44; p.botR = 28;
+        p.midX = 12;  p.midY = -62; p.midR = 29;
+        p.topX = 30;  p.topY = -78; p.topR = 25;
+        p.faEx = 44;  p.faEy = -66; p.faCx = 28; p.faCy = -64;
+        p.baEx = -26; p.baEy = -56; p.baCx = -12; p.baCy = -60;
+        p.blEx = -32; p.blEy = -12; p.blCx = -22; p.blCy = -26;
+        p.flEx = 10;  p.flEy = -9;  p.flCx = 4;   p.flCy = -24;
       } else {
-        // Estado 3: Assentamento — pés freiam e tronco/cabeça passam à frente!
-        p.hipX = -2; p.hipY = -34; p.hipR = 24;
-        p.chestX = 16; p.chestY = -66; p.chestR = 25;
-        p.headX = 24; p.headY = -98; p.headR = 22;
-        p.flEx = 32; p.flEy = -9; p.flCx = 20; p.flCy = -22;
-        p.blEx = -22; p.blEy = -9;
+        p.botX = -2; p.botY = -39; p.botR = 31;
+        p.midX = 14; p.midY = -66; p.midR = 30;
+        p.topX = 22; p.topY = -92; p.topR = 26;
+        p.flEx = 26; p.flEy = -9;  p.flCx = 16; p.flCy = -22;
+        p.blEx = -18; p.blEy = -9;
       }
     } else {
-      // Backdash evasivo em 3 tempos
       const arc = Math.sin(t * Math.PI);
-      p.hipX = -12 * arc; p.hipY = -42 - arc * 12; p.hipR = 23;
-      p.chestX = -22 * arc; p.chestY = -72 - arc * 10; p.chestR = 25;
-      p.headX = -14 * arc + (t > 0.7 ? 10 : -8); p.headY = -104 - arc * 6; p.headR = 21;
-      p.faEx = 22; p.faEy = -68; p.faCx = 4; p.faCy = -68;
-      p.baEx = -34; p.baEy = -62; p.baCx = -22; p.baCy = -68;
-      p.flEx = 18; p.flEy = -14 - arc * 10; p.flCx = 6; p.flCy = -28;
-      p.blEx = -28; p.blEy = -18 - arc * 12; p.blCx = -20; p.blCy = -30;
+      p.botX = -10 * arc; p.botY = -44 - arc * 10; p.botR = 29;
+      p.midX = -18 * arc; p.midY = -70 - arc * 9;  p.midR = 29;
+      p.topX = -14 * arc + (t > 0.7 ? 8 : -6); p.topY = -96 - arc * 6; p.topR = 25;
+      p.faEx = 18; p.faEy = -68; p.baEx = -26; p.baEy = -62;
+      p.flEx = 14; p.flEy = -14 - arc * 9; p.blEx = -24; p.blEy = -18 - arc * 10;
     }
-    p.faSx = p.chestX + 8; p.faSy = p.chestY - 4;
-    p.baSx = p.chestX - 8; p.baSy = p.chestY - 4;
-    p.flSx = p.hipX + 8; p.flSy = p.hipY + 4;
-    p.blSx = p.hipX - 8; p.blSy = p.hipY + 4;
+    p.faSx = p.midX + 12; p.faSy = p.midY - 2;
+    p.baSx = p.midX - 10; p.baSy = p.midY - 2;
+    p.flSx = p.botX + 10; p.flSy = p.botY + 10;
+    p.blSx = p.botX - 10; p.blSy = p.botY + 10;
     return p;
   }
 
@@ -264,54 +253,54 @@ function computePose(fighter, tick) {
     p.isJumpBall = true;
     p.bodyY = -34;
     p.ballAngle = tick * 0.58 * (fighter.rollDir * fighter.facing);
-    p.eyes = 'focus';
+    p.face = 'focus';
     return p;
   }
 
-  // === WALK (Ciclo de caminhada com passagem e queda do Animator's Survival Kit!) ===
+  // === WALK (Passadinha fofa de Fall Guy com inclinação e quique!) ===
   if (fighter.state === 'WALK') {
-    const t = tick * 0.28;
-    const stride = Math.sin(t) * 22;
-    const contactLift = Math.abs(Math.cos(t)) * 8; // Sobe na passada intermediária, desce no contato!
+    const t = tick * 0.30;
+    const stride = Math.sin(t) * 16;
+    const lift = Math.abs(Math.cos(t)) * 6.5;
     const forward = fighter.vx * fighter.facing > 0;
-    const lean = forward ? 10 : -8;
+    const lean = forward ? 9 : -7;
 
-    p.hipX = 0; p.hipY = -36 - contactLift * 0.6; p.hipR = 23;
-    p.chestX = lean * 0.65; p.chestY = -72 - contactLift; p.chestR = 26;
-    p.headX = lean * 1.15; p.headY = -109 - Math.abs(Math.cos(t - 0.35)) * 7; p.headR = 22;
+    p.botX = 0; p.botY = -40 - lift * 0.55; p.botR = 30;
+    p.midX = lean * 0.6; p.midY = -68 - lift * 0.9; p.midR = 30;
+    p.topX = lean * 1.1; p.topY = -95 - Math.abs(Math.cos(t - 0.3)) * 6; p.topR = 26;
 
-    p.bodyY = -64 - contactLift * 0.5;
+    p.bodyY = -64 - lift * 0.5;
     p.bodyTilt = forward ? 0.14 : -0.1;
 
-    p.blSx = p.hipX - 8; p.blSy = p.hipY + 6;
-    p.blCx = -stride * 0.55; p.blCy = -20 - Math.max(0, -stride * 0.25);
+    p.blSx = p.botX - 10; p.blSy = p.botY + 10;
+    p.blCx = -stride * 0.5; p.blCy = -20 - Math.max(0, -stride * 0.25);
     p.blEx = -stride; p.blEy = -9 - Math.max(0, -stride * 0.45);
 
-    p.flSx = p.hipX + 8; p.flSy = p.hipY + 6;
-    p.flCx = stride * 0.55; p.flCy = -20 - Math.max(0, stride * 0.25);
+    p.flSx = p.botX + 10; p.flSy = p.botY + 10;
+    p.flCx = stride * 0.5; p.flCy = -20 - Math.max(0, stride * 0.25);
     p.flEx = stride; p.flEy = -9 - Math.max(0, stride * 0.45);
 
-    p.baSx = p.chestX - 10; p.baSy = p.chestY - 4;
-    p.baCx = -4 - stride * 0.3; p.baCy = -58;
-    p.baEx = 10 - stride * 0.6; p.baEy = -62;
+    p.baSx = p.midX - 12; p.baSy = p.midY - 2;
+    p.baCx = -6 - stride * 0.25; p.baCy = -58;
+    p.baEx = 6 - stride * 0.45; p.baEy = -60;
 
-    p.faSx = p.chestX + 10; p.faSy = p.chestY - 4;
-    p.faCx = 18 + stride * 0.25; p.faCy = -58;
-    p.faEx = 32 + stride * 0.5; p.faEy = -68;
+    p.faSx = p.midX + 12; p.faSy = p.midY - 2;
+    p.faCx = 18 + stride * 0.25; p.faCy = -60;
+    p.faEx = 26 + stride * 0.45; p.faEy = -64;
     return p;
   }
 
-  // === CROUCH (As 3 bolas comprimem juntinhas num balão compacto!) ===
+  // === CROUCH (Feijão achatado e bem gordinho perto do chão!) ===
   if (fighter.state === 'CROUCH') {
-    p.hipX = -6; p.hipY = -26; p.hipR = 25;
-    p.chestX = 6; p.chestY = -48; p.chestR = 26;
-    p.headX = 14; p.headY = -76; p.headR = 22;
+    p.botX = -3; p.botY = -30; p.botR = 32;
+    p.midX = 4;  p.midY = -50; p.midR = 31;
+    p.topX = 10; p.topY = -72; p.topR = 26;
     p.bodyY = -44; p.bodyH = 66; p.bodyW = 60; p.bodyTilt = 0.16;
 
-    p.blSx = -14; p.blSy = -22; p.blCx = -22; p.blCy = -14; p.blEx = -24; p.blEy = -8;
-    p.flSx = 12;  p.flSy = -22; p.flCx = 24;  p.flCy = -14; p.flEx = 26;  p.flEy = -8;
-    p.baSx = -4;  p.baSy = -50; p.baCx = 8;   p.baCy = -42; p.baEx = 20;  p.baEy = -44;
-    p.faSx = 14;  p.faSy = -50; p.faCx = 24;  p.faCy = -44; p.faEx = 34;  p.faEy = -52;
+    p.blSx = -14; p.blSy = -22; p.blCx = -18; p.blCy = -14; p.blEx = -20; p.blEy = -8;
+    p.flSx = 12;  p.flSy = -22; p.flCx = 18;  p.flCy = -14; p.flEx = 21;  p.flEy = -8;
+    p.baSx = -4;  p.baSy = -52; p.baCx = 6;   p.baCy = -44; p.baEx = 16;  p.baEy = -46;
+    p.faSx = 14;  p.faSy = -52; p.faCx = 22;  p.faCy = -46; p.faEx = 28;  p.faEy = -52;
     return p;
   }
 
@@ -324,208 +313,251 @@ function computePose(fighter, tick) {
     p.bodyW = 58;
     p.bodyH = 58;
     p.ballAngle = fighter.stateFrame * spinSpeed * spinDir;
-    p.eyes = 'focus';
+    p.face = 'focus';
     return p;
   }
 
-  // === HITSTUN (Chicote de inércia para trás — C-curve expressiva!) ===
+  // === HITSTUN (Feijão entorta em C-curve dramática!) ===
   if (fighter.state === 'HITSTUN') {
-    p.hipX = 4; p.hipY = -36; p.hipR = 23;
-    p.chestX = -14; p.chestY = -70; p.chestR = 26;
-    p.headX = -28; p.headY = -102; p.headR = 22;
+    p.botX = 4;   p.botY = -40; p.botR = 29;
+    p.midX = -10; p.midY = -68; p.midR = 30;
+    p.topX = -22; p.topY = -94; p.topR = 25;
     p.bodyX = -10; p.bodyY = -66; p.bodyTilt = -0.34;
 
-    p.baSx = -16; p.baSy = -74; p.baCx = -32; p.baCy = -86; p.baEx = -42; p.baEy = -98;
-    p.faSx = -4;  p.faSy = -74; p.faCx = 14;  p.faCy = -92; p.faEx = 26;  p.faEy = -106;
-    p.blSx = -4;  p.blSy = -30; p.blCx = -18; p.blCy = -18; p.blEx = -24; p.blEy = -8;
-    p.flSx = 10;  p.flSy = -30; p.flCx = 14;  p.flCy = -18; p.flEx = 16;  p.flEy = -8;
-    p.eyes = 'hurt';
+    p.baSx = -16; p.baSy = -72; p.baCx = -28; p.baCy = -82; p.baEx = -36; p.baEy = -92;
+    p.faSx = -2;  p.faSy = -72; p.faCx = 12;  p.faCy = -86; p.faEx = 22;  p.faEy = -98;
+    p.blSx = -4;  p.blSy = -28; p.blCx = -16; p.blCy = -18; p.blEx = -20; p.blEy = -8;
+    p.flSx = 10;  p.flSy = -28; p.flCx = 14;  p.flCy = -18; p.flEx = 16;  p.flEy = -8;
+    p.face = 'hurt';
     return p;
   }
 
   // === BLOCK / GUARD ===
   if (fighter.state === 'BLOCKSTUN' || fighter.guardActive) {
     const low = fighter.guardCrouching;
-    p.hipX = -6; p.hipY = low ? -26 : -36; p.hipR = 24;
-    p.chestX = -4; p.chestY = low ? -48 : -68; p.chestR = 26;
-    p.headX = -6; p.headY = low ? -74 : -102; p.headR = 22;
+    p.botX = -4; p.botY = low ? -30 : -40; p.botR = 31;
+    p.midX = -4; p.midY = low ? -50 : -67; p.midR = 30;
+    p.topX = -5; p.topY = low ? -72 : -93; p.topR = 26;
     p.bodyY = low ? -44 : -64; p.bodyH = low ? 66 : 84; p.bodyTilt = -0.1;
 
-    p.baSx = -6; p.baSy = low ? -48 : -72; p.baCx = 12; p.baCy = low ? -50 : -72; p.baEx = 26; p.baEy = low ? -58 : -88;
-    p.faSx = 6;  p.faSy = low ? -46 : -70; p.faCx = 20; p.faCy = low ? -48 : -70; p.faEx = 30; p.faEy = low ? -64 : -96;
-    p.eyes = 'focus';
+    p.baSx = -6; p.baSy = low ? -50 : -70; p.baCx = 10; p.baCy = low ? -50 : -70; p.baEx = 22; p.baEy = low ? -56 : -84;
+    p.faSx = 6;  p.faSy = low ? -48 : -68; p.faCx = 18; p.faCy = low ? -48 : -68; p.faEx = 26; p.faEy = low ? -62 : -90;
+    p.face = 'focus';
     return p;
   }
 
-  // === KNOCKDOWN (As 3 bolas achatadas no chão!) ===
+  // === KNOCKDOWN (Feijão deitado amassadinho!) ===
   if (fighter.state === 'KNOCKDOWN') {
-    p.headX = -38; p.headY = -22; p.headR = 20;
-    p.chestX = -8; p.chestY = -24; p.chestR = 24;
-    p.hipX = 24;   p.hipY = -22; p.hipR = 22;
+    p.topX = -32; p.topY = -24; p.topR = 23;
+    p.midX = -4;  p.midY = -26; p.midR = 26;
+    p.botX = 24;  p.botY = -24; p.botR = 25;
     p.bodyX = -12; p.bodyY = -24; p.bodyW = 86; p.bodyH = 44; p.bodyTilt = -0.08;
 
-    p.baSx = -16; p.baSy = -24; p.baCx = -32; p.baCy = -16; p.baEx = -48; p.baEy = -12;
-    p.faSx = 4;   p.faSy = -28; p.faCx = 18;  p.faCy = -22; p.faEx = 30;  p.faEy = -16;
-    p.blSx = 24;  p.blSy = -20; p.blCx = 38;  p.blCy = -14; p.blEx = 52;  p.blEy = -10;
-    p.flSx = 26;  p.flSy = -24; p.flCx = 40;  p.flCy = -22; p.flEx = 54;  p.flEy = -20;
-    p.eyes = 'hurt';
+    p.baSx = -14; p.baSy = -24; p.baCx = -28; p.baCy = -16; p.baEx = -40; p.baEy = -12;
+    p.faSx = 4;   p.faSy = -28; p.faCx = 16;  p.faCy = -22; p.faEx = 26;  p.faEy = -16;
+    p.blSx = 22;  p.blSy = -20; p.blCx = 34;  p.blCy = -14; p.blEx = 44;  p.blEy = -10;
+    p.flSx = 24;  p.flSy = -24; p.flCx = 36;  p.flCy = -22; p.flEx = 46;  p.flEy = -20;
+    p.face = 'hurt';
     return p;
   }
 
-  // === ATTACK (Animator's Survival Kit: Antecipação [-] -> Extremo [+1.08] -> Assentamento [->0]) ===
+  // === ATTACK (Membros curtos que ESTICAM COMO BORRACHA + 3 estados do Animator's Survival Kit!) ===
   if (fighter.state === 'ATTACK' && fighter.currentMove) {
     const m = fighter.currentMove;
     const isStartup = fighter.moveFrame < m.startup;
     const isActive = fighter.moveFrame >= m.startup && fighter.moveFrame < m.startup + m.active;
-    const k = computeThreeStateFactor(fighter.moveFrame, m); // Negativo na inércia/antecipação, +1 no extremo!
+    const k = computeThreeStateFactor(fighter.moveFrame, m);
     const posK = Math.max(0, k);
-    p.eyes = 'focus';
+    p.face = (m.damage >= 75 || m.isLauncher) ? 'effort' : 'focus';
 
     switch (m.pose) {
       case 'punchLight':
-        p.hipX = -2 + k * 4;
-        p.chestX = 4 + k * 12; p.chestY = -72 - posK * 2;
-        p.headX = 6 + k * 14;  p.headY = -108 - posK * 2;
-        p.faSx = p.chestX + 10; p.faSy = p.chestY - 6;
-        p.faCx = p.chestX + 14 + k * 28; p.faCy = -84;
-        p.faEx = 22 + k * 66; p.faEy = -88;
-        p.faW = isActive ? 21 : 18;
-        p.baEx = -10 - posK * 14; p.baEy = -62;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 36; p.smearY1 = -88; p.smearX2 = 94; p.smearY2 = -88; p.smearColor = '#ffffff'; }
+        p.botX = -1 + k * 4;
+        p.midX = 3 + k * 10; p.midY = -69 - posK * 2;
+        p.topX = 6 + k * 13; p.topY = -96 - posK * 2;
+        p.faSx = p.midX + 12; p.faSy = p.midY - 6;
+        p.faCx = p.midX + 16 + k * 28; p.faCy = -82;
+        p.faEx = 24 + k * 66; p.faEy = -84;
+        p.faW = isActive ? 15 : 17; // Afina o braço esticando como borracha!
+        p.fistR = isActive ? 14 : 0; // Punho gordinho na ponta do esticão!
+        p.baEx = -6 - posK * 12; p.baEy = -62;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 36; p.smearY1 = -84; p.smearX2 = 94; p.smearY2 = -84; p.smearColor = '#ffffff'; }
         break;
 
       case 'punchMedium':
-        p.hipX = -2 + k * 6;
-        p.chestX = 4 + k * 18; p.chestY = -72 - posK * 4;
-        p.headX = 6 + k * 20;  p.headY = -108;
-        p.faSx = p.chestX + 10; p.faSy = p.chestY - 6;
-        p.faCx = p.chestX + 18 + k * 34; p.faCy = -88;
-        p.faEx = 24 + k * 76; p.faEy = -94;
-        p.faW = isActive ? 22 : 18;
-        p.baEx = -18 - posK * 16; p.baEy = -66;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 32; p.smearY1 = -78; p.smearX2 = 104; p.smearY2 = -98; p.smearColor = '#28e7ff'; }
+        p.botX = -1 + k * 6;
+        p.midX = 4 + k * 15; p.midY = -69 - posK * 3;
+        p.topX = 7 + k * 18; p.topY = -96;
+        p.faSx = p.midX + 12; p.faSy = p.midY - 6;
+        p.faCx = p.midX + 18 + k * 34; p.faCy = -86;
+        p.faEx = 24 + k * 76; p.faEy = -90;
+        p.faW = isActive ? 15 : 17;
+        p.fistR = isActive ? 16 : 0;
+        p.baEx = -14 - posK * 14; p.baEy = -64;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 32; p.smearY1 = -76; p.smearX2 = 104; p.smearY2 = -94; p.smearColor = '#28e7ff'; }
         break;
 
       case 'punchHeavy':
-        // Antecipação bem marcada (recua pra trás na mola) -> Esticamento elástico gigante -> Assenta!
-        p.hipX = k * 8; p.hipY = -36 + (isStartup ? 5 : 0);
-        p.chestX = k * 24; p.chestY = -70 + (isStartup ? 8 : -4);
-        p.headX = k * 28;  p.headY = -106 + (isStartup ? 10 : -4);
-        p.faSx = p.chestX + 10; p.faSy = p.chestY - 6;
-        p.faCx = p.chestX + 16 + k * 42; p.faCy = -84;
-        p.faEx = 22 + k * 86; p.faEy = -86;
-        p.faW = isActive ? 25 : 19;
-        p.baSx = p.chestX - 10; p.baSy = p.chestY - 4;
-        p.baEx = -22 - posK * 18; p.baEy = -68;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 30; p.smearY1 = -86; p.smearX2 = 114; p.smearY2 = -86; p.smearColor = '#ffe14d'; }
+        p.botX = k * 7; p.botY = -41 + (isStartup ? 5 : 0);
+        p.midX = k * 20; p.midY = -68 + (isStartup ? 7 : -3);
+        p.topX = k * 24; p.topY = -94 + (isStartup ? 8 : -3);
+        p.faSx = p.midX + 12; p.faSy = p.midY - 6;
+        p.faCx = p.midX + 18 + k * 42; p.faCy = -82;
+        p.faEx = 22 + k * 86; p.faEy = -84;
+        p.faW = isActive ? 16 : 18;
+        p.fistR = isActive ? 19 : 0;
+        p.baSx = p.midX - 10; p.baSy = p.midY - 4;
+        p.baEx = -18 - posK * 16; p.baEy = -66;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 30; p.smearY1 = -84; p.smearX2 = 114; p.smearY2 = -84; p.smearColor = '#ffe14d'; }
         break;
 
       case 'kickLight':
-        p.hipX = -2 + k * 4;
-        p.chestX = -2 - k * 10; p.chestY = -72;
-        p.headX = -4 - k * 14;  p.headY = -108;
-        p.flSx = p.hipX + 8; p.flSy = p.hipY + 4;
+        p.botX = -1 + k * 4;
+        p.midX = -2 - k * 9; p.midY = -69;
+        p.topX = -4 - k * 13; p.topY = -96;
+        p.flSx = p.botX + 10; p.flSy = p.botY + 8;
         p.flCx = 14 + k * 32; p.flCy = -26;
         p.flEx = 20 + k * 70; p.flEy = -26;
-        p.flW = isActive ? 23 : 20;
+        p.flW = isActive ? 17 : 19;
+        p.fistR = isActive ? 14 : 0;
         if (isActive) { p.hasSmear = true; p.smearX1 = 28; p.smearY1 = -26; p.smearX2 = 96; p.smearY2 = -26; p.smearColor = '#66f7b4'; }
         break;
 
       case 'kickMedium':
-        p.hipX = 2 + k * 8;
-        p.chestX = -4 - k * 14; p.chestY = -72;
-        p.headX = -8 - k * 18;  p.headY = -108;
-        p.flSx = p.hipX + 10; p.flSy = p.hipY;
+        p.botX = 2 + k * 7;
+        p.midX = -4 - k * 12; p.midY = -69;
+        p.topX = -8 - k * 16; p.topY = -96;
+        p.flSx = p.botX + 10; p.flSy = p.botY + 4;
         p.flCx = 16 + k * 36; p.flCy = -48;
-        p.flEx = 22 + k * 78; p.flEy = -62;
-        p.flW = isActive ? 24 : 20;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 28; p.smearY1 = -44; p.smearX2 = 104; p.smearY2 = -66; p.smearColor = '#28e7ff'; }
+        p.flEx = 22 + k * 78; p.flEy = -60;
+        p.flW = isActive ? 17 : 19;
+        p.fistR = isActive ? 15 : 0;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 28; p.smearY1 = -44; p.smearX2 = 104; p.smearY2 = -64; p.smearColor = '#28e7ff'; }
         break;
 
       case 'kickHeavy':
-        // Chute lançador: agacha na antecipação e chicoteia a perna pro céu!
-        p.hipX = 4 + k * 10; p.hipY = -36 - posK * 10 + (isStartup ? 8 : 0);
-        p.chestX = -6 - k * 16; p.chestY = -72 - posK * 8 + (isStartup ? 10 : 0);
-        p.headX = -14 - k * 20; p.headY = -106 - posK * 6 + (isStartup ? 12 : 0);
-        p.flSx = p.hipX + 10; p.flSy = p.hipY - 4;
-        p.flCx = 18 + k * 38; p.flCy = -64 - posK * 24;
-        p.flEx = 24 + k * 78; p.flEy = -28 - posK * 88;
-        p.flW = isActive ? 25 : 20;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 26; p.smearY1 = -34; p.smearX2 = 106; p.smearY2 = -118; p.smearColor = '#ff8c38'; }
+        p.botX = 4 + k * 9; p.botY = -41 - posK * 8 + (isStartup ? 7 : 0);
+        p.midX = -5 - k * 14; p.midY = -69 - posK * 7 + (isStartup ? 8 : 0);
+        p.topX = -12 - k * 18; p.topY = -95 - posK * 5 + (isStartup ? 10 : 0);
+        p.flSx = p.botX + 10; p.flSy = p.botY;
+        p.flCx = 18 + k * 38; p.flCy = -62 - posK * 22;
+        p.flEx = 24 + k * 78; p.flEy = -28 - posK * 86;
+        p.flW = isActive ? 18 : 19;
+        p.fistR = isActive ? 17 : 0;
+        if (isActive) { p.hasSmear = true; p.smearX1 = 26; p.smearY1 = -34; p.smearX2 = 106; p.smearY2 = -116; p.smearColor = '#ff8c38'; }
         break;
 
       case 'crouchPunch':
-        p.hipX = -6; p.hipY = -26; p.hipR = 25;
-        p.chestX = 6 + k * 14; p.chestY = -48; p.chestR = 26;
-        p.headX = 12 + k * 14; p.headY = -76; p.headR = 22;
-        p.faSx = p.chestX + 8; p.faSy = p.chestY - 4;
+        p.botX = -3; p.botY = -30; p.botR = 32;
+        p.midX = 5 + k * 12; p.midY = -50; p.midR = 31;
+        p.topX = 10 + k * 12; p.topY = -72; p.topR = 26;
+        p.faSx = p.midX + 10; p.faSy = p.midY - 2;
         p.faCx = 20 + k * 30; p.faCy = -52;
         p.faEx = 22 + k * 66; p.faEy = -52;
-        p.blEx = -24; p.blEy = -8; p.flEx = 24; p.flEy = -8;
+        p.faW = isActive ? 15 : 17;
+        p.fistR = isActive ? 14 : 0;
+        p.blEx = -20; p.blEy = -8; p.flEx = 20; p.flEy = -8;
         if (isActive) { p.hasSmear = true; p.smearX1 = 32; p.smearY1 = -52; p.smearX2 = 92; p.smearY2 = -52; p.smearColor = '#ffffff'; }
         break;
 
       case 'crouchKick':
       case 'sweep':
-        p.hipX = -4 + k * 10; p.hipY = -24; p.hipR = 24;
-        p.chestX = -10 - k * 16; p.chestY = -44; p.chestR = 25;
-        p.headX = -16 - k * 20; p.headY = -70; p.headR = 21;
-        p.flSx = p.hipX + 10; p.flSy = -18;
+        p.botX = -2 + k * 8; p.botY = -28; p.botR = 30;
+        p.midX = -8 - k * 14; p.midY = -48; p.midR = 29;
+        p.topX = -14 - k * 18; p.topY = -70; p.topR = 25;
+        p.flSx = p.botX + 10; p.flSy = -18;
         p.flCx = 20 + k * 40; p.flCy = -14;
         p.flEx = 24 + k * 82; p.flEy = -12;
-        p.flW = isActive ? 24 : 20;
-        p.blEx = -26; p.blEy = -8;
+        p.flW = isActive ? 17 : 19;
+        p.fistR = isActive ? 16 : 0;
+        p.blEx = -22; p.blEy = -8;
         if (isActive) { p.hasSmear = true; p.smearX1 = 34; p.smearY1 = -14; p.smearX2 = 112; p.smearY2 = -14; p.smearColor = '#ffe14d'; }
         break;
 
       case 'uppercut':
-        // Clássico Richard Williams: compressão funda no chão na antecipação -> esticão vertical absurdo no ativo!
         if (isStartup) {
-          p.hipX = 2; p.hipY = -26; p.hipR = 26;
-          p.chestX = 10; p.chestY = -46; p.chestR = 27;
-          p.headX = 16; p.headY = -72; p.headR = 22;
-          p.faSx = 14; p.faSy = -48; p.faCx = 18; p.faCy = -32; p.faEx = 26; p.faEy = -28;
+          p.botX = 2; p.botY = -30; p.botR = 32;
+          p.midX = 8; p.midY = -48; p.midR = 31;
+          p.topX = 12; p.topY = -70; p.topR = 26;
+          p.faSx = 14; p.faSy = -48; p.faCx = 18; p.faCy = -32; p.faEx = 24; p.faEy = -28;
         } else {
-          p.hipX = 4; p.hipY = -46 - posK * 22; p.hipR = 22;
-          p.chestX = 10; p.chestY = -88 - posK * 26; p.chestR = 24;
-          p.headX = 8; p.headY = -126 - posK * 24; p.headR = 21;
-          p.faSx = 14; p.faSy = p.chestY - 6;
-          p.faCx = 34 + posK * 14; p.faCy = p.chestY - 38 * posK;
+          p.botX = 4; p.botY = -48 - posK * 20; p.botR = 27;
+          p.midX = 9; p.midY = -82 - posK * 24; p.midR = 28;
+          p.topX = 8; p.topY = -114 - posK * 22; p.topR = 25;
+          p.faSx = 14; p.faSy = p.midY - 6;
+          p.faCx = 32 + posK * 14; p.faCy = p.midY - 36 * posK;
           p.faEx = 34 + posK * 22; p.faEy = -84 - posK * 78;
-          p.faW = isActive ? 25 : 19;
-          p.baEx = -22; p.baEy = -58 - posK * 14;
+          p.faW = isActive ? 17 : 18;
+          p.fistR = isActive ? 18 : 0;
+          p.baEx = -18; p.baEy = -58 - posK * 14;
         }
         if (isActive) { p.hasSmear = true; p.smearX1 = 40; p.smearY1 = -44; p.smearX2 = 58; p.smearY2 = -160; p.smearColor = '#ff5c9b'; }
         break;
 
       case 'airKick':
-        p.hipX = 0; p.hipY = -44; p.hipR = 23;
-        p.chestX = -10 - k * 8; p.chestY = -72; p.chestR = 25;
-        p.headX = -14 - k * 10; p.headY = -104; p.headR = 21;
-        p.flSx = p.hipX + 8; p.flSy = p.hipY + 4;
+        p.botX = 0; p.botY = -46; p.botR = 28;
+        p.midX = -8 - k * 7; p.midY = -70; p.midR = 29;
+        p.topX = -12 - k * 9; p.topY = -95; p.topR = 25;
+        p.flSx = p.botX + 10; p.flSy = p.botY + 6;
         p.flCx = 16 + k * 34; p.flCy = -28;
         p.flEx = 24 + k * 68; p.flEy = -16;
-        p.flW = isActive ? 24 : 20;
-        p.blEx = -26; p.blEy = -26;
+        p.flW = isActive ? 17 : 19;
+        p.fistR = isActive ? 16 : 0;
+        p.blEx = -22; p.blEy = -26;
         if (isActive) { p.hasSmear = true; p.smearX1 = 26; p.smearY1 = -34; p.smearX2 = 96; p.smearY2 = -14; p.smearColor = '#ffe14d'; }
         break;
 
       case 'hadouken':
-      case 'superBeam':
+        p.face = 'effort';
         if (isStartup) {
-          // Estado 1: Carrega as duas mãos perto da cintura, tronco recuado!
-          p.hipX = -6; p.hipY = -34; p.hipR = 24;
-          p.chestX = -16; p.chestY = -66; p.chestR = 26;
-          p.headX = -18; p.headY = -102; p.headR = 22;
-          p.baSx = -16; p.baSy = -66; p.baCx = -24; p.baCy = -64; p.baEx = -14; p.baEy = -72;
-          p.faSx = -6;  p.faSy = -66; p.faCx = -14; p.faCy = -62; p.faEx = -4;  p.faEy = -70;
+          p.botX = -4; p.botY = -38; p.botR = 30;
+          p.midX = -12; p.midY = -66; p.midR = 30;
+          p.topX = -14; p.topY = -92; p.topR = 26;
+          p.baSx = -12; p.baSy = -66; p.baCx = -20; p.baCy = -64; p.baEx = -10; p.baEy = -70;
+          p.faSx = -2;  p.faSy = -66; p.faCx = -10; p.faCy = -62; p.faEx = 0;   p.faEy = -68;
         } else {
-          // Estado 2 & 3: Projeta as 3 bolas à frente disparando a energia!
-          p.hipX = 6 * posK; p.hipY = -36; p.hipR = 23;
-          p.chestX = 18 * posK; p.chestY = -68; p.chestR = 26;
-          p.headX = 24 * posK; p.headY = -102; p.headR = 22;
-          p.baSx = p.chestX - 4; p.baSy = -72; p.baCx = 28 * posK; p.baCy = -76; p.baEx = 58 * posK; p.baEy = -78;
-          p.faSx = p.chestX + 8; p.faSy = -70; p.faCx = 32 * posK; p.faCy = -72; p.faEx = 64 * posK; p.faEy = -74;
+          p.botX = 5 * posK; p.botY = -40; p.botR = 29;
+          p.midX = 14 * posK; p.midY = -67; p.midR = 30;
+          p.topX = 18 * posK; p.topY = -94; p.topR = 26;
+          p.baSx = p.midX; p.baSy = -70; p.baCx = 24 * posK; p.baCy = -74; p.baEx = 50 * posK; p.baEy = -76;
+          p.faSx = p.midX + 8; p.faSy = -68; p.faCx = 28 * posK; p.faCy = -70; p.faEx = 56 * posK; p.faEy = -72;
+        }
+        break;
+
+      case 'opticBlast':
+        // === MEGA OPTIC BLAST (CICLOPE MvC2) ===
+        // 1) Startup: OLHOS ARREGALADOS NO TALO + compressão de carga!
+        // 2) Active: O BONECO VIRA O PRÓPRIO CANHÃO/FEIXE METAMÓRFICO!
+        // 3) Recovery: VOLTA METAMÓRFICA ELÁSTICA pro Fall Guy com cara de alívio/esforço!
+        if (isStartup) {
+          const t = fighter.moveFrame / Math.max(1, m.startup);
+          p.face = 'wide';
+          p.opticMorph = t * 0.55;
+          p.botX = -6 * t; p.botY = -38; p.botR = 32;
+          p.midX = -8 * t; p.midY = -66; p.midR = 33 + t * 4;
+          p.topX = -4 * t; p.topY = -94; p.topR = 28 + t * 5;
+          p.faSx = p.midX + 10; p.faSy = -66; p.faCx = 16; p.faCy = -74; p.faEx = 22; p.faEy = -84;
+          p.baSx = p.midX - 8;  p.baSy = -66; p.baCx = -20; p.baCy = -72; p.baEx = -26; p.baEy = -82;
+        } else if (isActive) {
+          p.face = 'wide';
+          p.opticMorph = 1.0; // Totalmente transformado no emissor do Mega Optic Blast!
+          const recoil = Math.sin(tick * 1.4) * 4;
+          p.botX = -16 + recoil; p.botY = -42; p.botR = 26;
+          p.midX = -6 + recoil;  p.midY = -74; p.midR = 34;
+          p.topX = 24 + recoil;  p.topY = -78; p.topR = 36;
+          p.faSx = 6; p.faSy = -78; p.faCx = 28; p.faCy = -96; p.faEx = 44; p.faEy = -104;
+          p.baSx = 6; p.baSy = -78; p.baCx = 28; p.baCy = -58; p.baEx = 44; p.baEy = -52;
+        } else {
+          // Volta metamórfica elástica (estica -> amassa -> volta fofinho!)
+          const t = Math.min(1, (fighter.moveFrame - m.startup - m.active) / Math.max(1, m.recovery));
+          const wobble = Math.sin(t * Math.PI * 2.5) * (1 - t);
+          p.opticMorph = -(1 - t);
+          p.face = t < 0.55 ? 'effort' : 'relief';
+          p.botX = -8 * (1 - t); p.botY = -41; p.botR = 30 + wobble * 5;
+          p.midX = 2 * (1 - t);  p.midY = -69 - wobble * 6; p.midR = 30 - wobble * 4;
+          p.topX = 12 * (1 - t); p.topY = -94 - wobble * 10; p.topR = 26 + wobble * 4;
+          p.faSx = p.midX + 12; p.faSy = p.midY - 2; p.faCx = 22; p.faCy = -62; p.faEx = 28; p.faEy = -66;
+          p.baSx = p.midX - 10; p.baSy = p.midY - 2; p.baCx = -8; p.baCy = -60; p.baEx = 10; p.baEy = -60;
         }
         break;
 
@@ -533,10 +565,9 @@ function computePose(fighter, tick) {
         break;
     }
 
-    // Atualiza origens dos braços/pernas se não foram fixados manualmente
-    if (m.pose !== 'uppercut' && m.pose !== 'hadouken' && m.pose !== 'superBeam') {
-      p.baSx = p.chestX - 10; p.baSy = p.chestY - 4;
-      p.blSx = p.hipX - 10;   p.blSy = p.hipY + 6;
+    if (m.pose !== 'uppercut' && m.pose !== 'hadouken' && m.pose !== 'opticBlast') {
+      p.baSx = p.midX - 12; p.baSy = p.midY - 2;
+      p.blSx = p.botX - 10; p.blSy = p.botY + 10;
     }
   }
 
@@ -546,7 +577,6 @@ function computePose(fighter, tick) {
 export class GameRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    // alpha:false economiza memória GPU e evita composição transparente pesada no Chrome Android!
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.camX = STAGE.width * 0.5;
     this.camY = STAGE.height * 0.5;
@@ -554,7 +584,7 @@ export class GameRenderer {
     this.shakeX = 0;
     this.shakeY = 0;
 
-    // 1. Cenário estático Brazilcore (1 único drawImage!)
+    // 1. Cenário estático Barzinho Brazilcore
     this.stageImg = this._loadImage('./assets/stage-barzinho.webp');
 
     // 2. Camada Acetato "Teatrinho de Papel" estilo Fiona Staples (Saga)
@@ -562,6 +592,7 @@ export class GameRenderer {
     this.crowdLeftArmImg = this._loadImage('./assets/crowd-left-arm.webp');
     this.crowdRightImg = this._loadImage('./assets/crowd-right.webp');
     this.crowdRightArmImg = this._loadImage('./assets/crowd-right-arm.webp');
+    this.barTableImg = this._loadImage('./assets/bar-table.webp');
     this.carameloImg = this._loadImage('./assets/caramelo.webp');
     this.carameloTailImg = this._loadImage('./assets/caramelo-tail.webp');
   }
@@ -595,7 +626,6 @@ export class GameRenderer {
     const ch = canvas.height;
     const scale = Math.min(cw / STAGE.width, ch / STAGE.height);
 
-    // Câmera acompanha horizontalmente E sobe para o céu durante Air Rave (MvC2!)
     const targetCamX = (state.hero.x + state.dummy.x) * 0.5;
     const highestY = Math.min(state.hero.y, state.dummy.y);
     const liftAmount = Math.max(0, STAGE.floorY - 125 - highestY);
@@ -604,7 +634,7 @@ export class GameRenderer {
     this.camX += (targetCamX - this.camX) * 0.14;
     this.camY += (targetCamY - this.camY) * 0.16;
 
-    const targetZoom = state.superFreeze > 0 ? 1.09 : state.hyperBgTimer > 0 ? 1.03 : 1.0;
+    const targetZoom = state.superFreeze > 0 ? 1.12 : state.hyperBgTimer > 0 ? 1.03 : 1.0;
     this.camZoom += (targetZoom - this.camZoom) * 0.16;
 
     const shakeMag = state.shakeFrames > 0 ? state.shakeStrength * (state.shakeFrames / 10) : 0;
@@ -629,43 +659,47 @@ export class GameRenderer {
 
     if (state.hyperBgTimer <= 0) {
       this._drawStage(ctx, state, camOffsetX);
-      // Camada Acetato "Teatrinho de Papel" (Torcida Verde/Amarelo + Vermelho/Estrela + Caramelo Fiona Staples!)
+      // Camada Acetato: torcida firme no chão + mesa de bar com cerveja/bolinhos que chacoalha + caramelo!
       this._drawAcetateCrowdLayer(ctx, state);
     } else {
       this._drawHyperDeck(ctx);
     }
 
-    // 2. Sombras de contato no chão
+    // Sombras de contato no chão
     this._drawShadow(ctx, state.dummy);
     this._drawShadow(ctx, state.hero);
 
-    // 3. Rastros fantasmas (Super Jump, Dash e Rolamento KOF)
+    // Rastros fantasmas (Super Jump, Dash, Roll)
     this._drawAfterimages(ctx, state.hero);
 
-    // 4. Lutadores (Zero clip!)
+    // Lutadores
     this._drawFighter(ctx, state.dummy, state.tick);
     this._drawFighter(ctx, state.hero, state.tick);
 
-    // 5. Projéteis (Pool fixo)
+    // MEGA OPTIC BLAST (Feixe gigante estilo Ciclope sobreposto em alta energia!)
+    if (state.opticBeam && state.opticBeam.active) {
+      this._drawOpticBlast(ctx, state.opticBeam, state.tick, state.dummy);
+    }
+
+    // Projéteis normais (Hadouken)
     for (let i = 0; i < state.projectiles.length; i++) {
       const p = state.projectiles[i];
       if (p.active) this._drawProjectile(ctx, p, state.tick);
     }
 
-    // 6. Partículas (Pool fixo)
+    // Partículas (Pool fixo)
     for (let i = 0; i < state.particles.length; i++) {
       const pt = state.particles[i];
       if (pt.active) this._drawParticle(ctx, pt);
     }
 
-    // 7. Debug opcional de Hitboxes
     if (state.showHitboxes) {
       this._drawHitboxes(ctx, state.hero, state.dummy, state.projectiles);
     }
 
     ctx.restore();
 
-    // 8. HUD limpa 100% chapada dentro da viewport arredondada
+    // HUD limpa 100% chapada
     this._drawHUD(ctx, cw, ch, state);
   }
 
@@ -676,7 +710,6 @@ export class GameRenderer {
     const stageW = 1060;
     const stageH = 592;
 
-    // 1. Extensão do céu alto para Air Rave
     ctx.fillStyle = '#0d4e66';
     ctx.fillRect(-180, -460, STAGE.width + 360, 145);
     ctx.fillStyle = '#187c94';
@@ -694,7 +727,6 @@ export class GameRenderer {
     drawRoundedRect(ctx, highCloudX2, -172, 130, 22, 11);
     ctx.fill();
 
-    // 2. Cenário estático Barzinho Brazilcore
     if (this.stageImg._ready) {
       ctx.drawImage(this.stageImg, stageX, stageY, stageW, stageH);
       ctx.fillStyle = '#484c52';
@@ -708,7 +740,6 @@ export class GameRenderer {
       ctx.fillRect(-160, 430, STAGE.width + 320, 24);
     }
 
-    // 3. Gambiarra de lâmpadas piscando quente
     for (let i = 0; i < BAR_BULBS.length; i++) {
       const bx = stageX + stageW * BAR_BULBS[i][0];
       const by = stageY + stageH * BAR_BULBS[i][1];
@@ -719,7 +750,6 @@ export class GameRenderer {
       ctx.fill();
     }
 
-    // 4. Bem-te-vi amarelo no alto do céu
     const birdCycle = (tick * 1.35) % 1650;
     if (birdCycle < 1050) {
       const birdX = -90 + birdCycle;
@@ -741,35 +771,31 @@ export class GameRenderer {
   }
 
   /**
-   * Camada "Acetato / Teatrinho de Papel" por cima do cenário:
-   * - Esquerda: torcida Verde e Amarelo (camisa da seleção) respirando + 1 braço se mexendo
-   * - Direita: torcida Vermelha com estrela branca respirando + 1 braço se mexendo
-   * - Centro-fundo: cachorro Caramelo brasileiro (estilo Fiona Staples) respirando + abanando o rabo!
+   * Camada Acetato "Teatrinho de Papel" (estilo Fiona Staples):
+   * - Torcida esquerda e direita: PÉS CRAVADOS NO CHÃO (zero pulinho nas colisões!), apenas respiração suave + 1 braço se mexendo
+   * - Mesa de Bar com cerveja e bolinhos de feijoada: CHACOALHA E TREPIDA a cada pancada/impacto da luta!
+   * - Caramelo brasileiro: firme na calçada abanando o rabo!
    */
   _drawAcetateCrowdLayer(ctx, state) {
     const tick = state.tick;
-    const excited = state.dummy.y < STAGE.floorY - 70 || state.shakeFrames > 0 || state.combo.hits >= 3;
-    const waveSpeed = excited ? 0.24 : 0.085;
-    const waveAmp = excited ? 0.16 : 0.095;
+    const waveSpeed = 0.085;
+    const waveAmp = 0.10;
 
-    // 1. Torcida Esquerda (Verde e Amarelo — Seleção)
+    // 1. Torcida Esquerda (Verde e Amarelo — Seleção) — SEM PULAR!
     if (this.crowdLeftImg._ready) {
       const cfg = ACETATE_PARTS.crowdLeft;
-      const breathScaleY = 1 + Math.sin(tick * 0.055) * 0.014;
-      const hop = excited ? Math.abs(Math.sin(tick * 0.22)) * 3.5 : 0;
+      const breathScaleY = 1 + Math.sin(tick * 0.055) * 0.013;
 
-      // Sombra sutil ancorando o recorte de papel na calçada
       ctx.fillStyle = 'rgba(30, 20, 15, 0.20)';
       ctx.beginPath();
-      ctx.ellipse(cfg.x + cfg.w * 0.49, cfg.yBase - 2, cfg.w * 0.44, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(cfg.x + cfg.w * 0.49, cfg.yBase - 2, cfg.w * 0.44, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.save();
-      ctx.translate(cfg.x + cfg.w * 0.5, cfg.yBase - hop);
+      ctx.translate(cfg.x + cfg.w * 0.5, cfg.yBase);
       ctx.scale(1, breathScaleY);
       ctx.drawImage(this.crowdLeftImg, -cfg.w * 0.5, -cfg.h, cfg.w, cfg.h);
 
-      // 1 braço erguido articulado no estilo teatrinho de papel
       if (this.crowdLeftArmImg._ready) {
         const a = cfg.arm;
         const px = -cfg.w * 0.5 + a.pivotBaseX * cfg.w;
@@ -785,23 +811,21 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 2. Torcida Direita (Vermelho com Estrela Branca)
+    // 2. Torcida Direita (Vermelho com Estrela Branca) — SEM PULAR!
     if (this.crowdRightImg._ready) {
       const cfg = ACETATE_PARTS.crowdRight;
-      const breathScaleY = 1 + Math.sin(tick * 0.055 + 2.1) * 0.014;
-      const hop = excited ? Math.abs(Math.sin(tick * 0.22 + 1.2)) * 3.5 : 0;
+      const breathScaleY = 1 + Math.sin(tick * 0.055 + 2.1) * 0.013;
 
       ctx.fillStyle = 'rgba(30, 20, 15, 0.20)';
       ctx.beginPath();
-      ctx.ellipse(cfg.x + cfg.w * 0.51, cfg.yBase - 2, cfg.w * 0.44, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(cfg.x + cfg.w * 0.51, cfg.yBase - 2, cfg.w * 0.44, 6.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.save();
-      ctx.translate(cfg.x + cfg.w * 0.5, cfg.yBase - hop);
+      ctx.translate(cfg.x + cfg.w * 0.5, cfg.yBase);
       ctx.scale(1, breathScaleY);
       ctx.drawImage(this.crowdRightImg, -cfg.w * 0.5, -cfg.h, cfg.w, cfg.h);
 
-      // 1 braço erguido articulado no estilo teatrinho de papel
       if (this.crowdRightArmImg._ready) {
         const a = cfg.arm;
         const px = -cfg.w * 0.5 + a.pivotBaseX * cfg.w;
@@ -817,12 +841,48 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // 3. Cachorro Caramelo Brasileiro (estilo Fiona Staples)
+    // 3. MESA DE BAR (Cerveja 600ml + Copos Americanos + Bolinhos de Feijoada) — CHACOALHA NAS PANCADAS!!
+    if (this.barTableImg._ready) {
+      const cfg = ACETATE_PARTS.barTable;
+      const shakePower = state.tableShake > 0
+        ? Math.min(1.5, state.tableShakeStrength * Math.min(1, state.tableShake / 8))
+        : 0;
+      const tilt = shakePower > 0 ? Math.sin(tick * 1.45) * 0.095 * shakePower : 0;
+      const rattleX = shakePower > 0 ? Math.cos(tick * 1.9) * 3.2 * shakePower : 0;
+      const rattleY = shakePower > 0 ? Math.abs(Math.sin(tick * 1.65)) * 5.5 * shakePower : 0;
+      const squashX = 1 + (shakePower > 0 ? Math.sin(tick * 1.8) * 0.035 * shakePower : 0);
+      const squashY = 1 - (shakePower > 0 ? Math.sin(tick * 1.8) * 0.035 * shakePower : 0);
+
+      // Sombra no chão sob os pés da mesa
+      ctx.fillStyle = 'rgba(30, 20, 15, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(cfg.x + cfg.w * 0.5, cfg.yBase - 2, cfg.w * 0.44, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(cfg.x + cfg.w * 0.5 + rattleX, cfg.yBase - rattleY);
+      ctx.rotate(tilt);
+      ctx.scale(squashX, squashY);
+      ctx.drawImage(this.barTableImg, -cfg.w * 0.5, -cfg.h, cfg.w, cfg.h);
+
+      // Gotinhas de espuma de cerveja pulando quando a mesa treme forte!
+      if (shakePower > 0.65) {
+        ctx.fillStyle = '#fff9df';
+        const d1 = ((tick * 3) % 14);
+        ctx.beginPath();
+        ctx.arc(-12, -cfg.h + 26 - d1, 2.3, 0, Math.PI * 2);
+        ctx.arc(8, -cfg.h + 20 - ((tick * 4 + 5) % 14), 2.1, 0, Math.PI * 2);
+        ctx.arc(20, -cfg.h + 34 - ((tick * 3 + 9) % 12), 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 4. Cachorro Caramelo Brasileiro (estilo Fiona Staples) — firme na calçada, abanando o rabo!
     if (this.carameloImg._ready) {
       const cfg = ACETATE_PARTS.caramelo;
-      const hop = excited ? Math.abs(Math.sin(tick * 0.34)) * 7 : 0;
-      const breathScaleY = 1 + Math.sin(tick * 0.09 + 0.8) * 0.018;
-      const tailWag = Math.sin(tick * (excited ? 0.5 : 0.19)) * (excited ? 0.26 : 0.14);
+      const breathScaleY = 1 + Math.sin(tick * 0.09 + 0.8) * 0.015;
+      const tailWag = Math.sin(tick * 0.20) * 0.16;
 
       ctx.fillStyle = 'rgba(30, 20, 15, 0.24)';
       ctx.beginPath();
@@ -830,10 +890,9 @@ export class GameRenderer {
       ctx.fill();
 
       ctx.save();
-      ctx.translate(cfg.x + cfg.w * 0.5, cfg.yBase - hop);
+      ctx.translate(cfg.x + cfg.w * 0.5, cfg.yBase);
       ctx.scale(1, breathScaleY);
 
-      // Rabo recortado atrás do corpo abanando!
       if (this.carameloTailImg._ready) {
         const t = cfg.tail;
         const px = -cfg.w * 0.5 + t.pivotBaseX * cfg.w;
@@ -852,9 +911,9 @@ export class GameRenderer {
     }
   }
 
-  // === HYPER BACKGROUND DRAMÁTICO (TROCA TOTAL DE FUNDO ESTILO MvC2!) ===
+  // === HYPER BACKGROUND DRAMÁTICO ===
   _drawHyperBackground(ctx, cw, ch, tick, superFreeze, hyperFinishTimer) {
-    if ((superFreeze > 17 && superFreeze % 2 === 0) || (hyperFinishTimer > 28 && hyperFinishTimer % 2 === 0)) {
+    if ((superFreeze > 20 && superFreeze % 2 === 0) || (hyperFinishTimer > 42 && hyperFinishTimer % 2 === 0)) {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, cw, ch);
       return;
@@ -865,7 +924,7 @@ export class GameRenderer {
 
     ctx.save();
     ctx.translate(cw * 0.5, ch * 0.5);
-    const baseRot = tick * 0.09;
+    const baseRot = tick * 0.11;
     const rayLen = Math.hypot(cw, ch);
     for (let i = 0; i < 12; i++) {
       const a0 = baseRot + (i * Math.PI * 2) / 12;
@@ -880,10 +939,10 @@ export class GameRenderer {
     }
     ctx.restore();
 
-    for (let i = 0; i < 8; i++) {
-      const y = ((i * 67 + tick * 7) % ch);
-      const w = cw * (0.28 + (i % 3) * 0.16);
-      const x = ((tick * (28 + i * 4) + i * 190) % (cw + w)) - w;
+    for (let i = 0; i < 9; i++) {
+      const y = ((i * 63 + tick * 8) % ch);
+      const w = cw * (0.30 + (i % 3) * 0.18);
+      const x = ((tick * (32 + i * 5) + i * 190) % (cw + w)) - w;
       ctx.fillStyle = i % 2 === 0 ? PALETTE.hyperRayC : '#ffffff';
       ctx.fillRect(x, y, w, 5 + (i % 3) * 3);
     }
@@ -915,130 +974,403 @@ export class GameRenderer {
       const img = fighter.afterimages[i];
       if (!img.active) continue;
       ctx.save();
-      ctx.globalAlpha = img.alpha * 0.72;
+      ctx.globalAlpha = img.alpha * 0.65;
       ctx.translate(img.x, img.y);
       ctx.scale(img.facing, 1);
       ctx.fillStyle = fighter.state === 'DASH' ? '#ff9ec4' : '#28e7ff';
-      ctx.beginPath();
-      ctx.arc(-2, -38, 22, 0, Math.PI * 2);
-      ctx.arc(4, -72, 24, 0, Math.PI * 2);
-      ctx.arc(8, -106, 20, 0, Math.PI * 2);
+      drawRoundedRect(ctx, -28, -118, 56, 98, 28);
       ctx.fill();
       ctx.restore();
     }
   }
 
   /**
-   * Desenha o Hero Rosa no conceito "3 Bolas de Sinuca dentro de um Balão":
-   * ZERO contornos internos entre cabeça/torso/quadril/braços/pernas!
-   * Apenas a membrana contínua elástica envolvendo as 3 massas em movimento.
+   * MEGA OPTIC BLAST (estilo Ciclope em Marvel vs. Capcom 2 — 48 HITS!):
+   * - 'charge': globo de energia concentrado nos olhos arregalados + raios convergindo
+   * - 'fire': canhão gigante rasgando a tela inteira com núcleo branco, borda rosa/ciano e anéis de choque!
+   * - 'retract': feixe fecha num fio de energia puxando de volta para o corpo metamórfico!
    */
-  _drawBalloonHero(ctx, pose, base, shade, light, outline) {
-    const pad = 5.5; // Espessura da silhueta externa ÚNICA do balão
+  _drawOpticBlast(ctx, beam, tick, dummy) {
+    const { x, y, facing, halfHeight, phase, progress } = beam;
+    const beamLen = 960;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(facing, 1);
+
+    if (phase === 'charge') {
+      const r = 14 + progress * 34;
+      // Anéis de energia convergindo pro rosto do Rellik
+      ctx.strokeStyle = '#28e7ff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * (1.8 - progress * 0.6), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ff3b9a';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    const scaleH = phase === 'retract'
+      ? Math.max(0.05, 1 - progress)
+      : Math.min(1, 0.35 + progress * 8.0);
+    const pulse = Math.sin(tick * 1.4) * 10 * scaleH;
+    const outerH = (halfHeight * 1.12) * scaleH + pulse;
+    const midH = (halfHeight * 0.78) * scaleH + pulse * 0.7;
+    const coreH = (halfHeight * 0.42) * scaleH + pulse * 0.4;
+
+    // 1. Cone externo rosa-choque vibrante + contorno forte (estilo Ciclope cel-shaded!)
+    ctx.fillStyle = PALETTE.outline;
+    drawRoundedRect(ctx, -28, -(outerH + 6), beamLen + 40, (outerH + 6) * 2, outerH + 6);
+    ctx.fill();
+
+    ctx.fillStyle = tick % 4 < 2 ? '#ff2a85' : '#ff5c9b';
+    drawRoundedRect(ctx, -24, -outerH, beamLen + 36, outerH * 2, outerH);
+    ctx.fill();
+
+    // 2. Camada intermediária ciano / dourado pulsante
+    ctx.fillStyle = tick % 6 < 3 ? '#28e7ff' : '#ffcb36';
+    drawRoundedRect(ctx, -16, -midH, beamLen + 28, midH * 2, midH);
+    ctx.fill();
+
+    // 3. Núcleo branco cegante no centro do feixe
+    ctx.fillStyle = '#ffffff';
+    drawRoundedRect(ctx, -10, -coreH, beamLen + 22, coreH * 2, coreH);
+    ctx.fill();
+
+    // 4. Bola explosiva na boca/canhão metamórfico do Rellik
+    ctx.fillStyle = '#ff3b9a';
+    ctx.beginPath();
+    ctx.ellipse(-4, 0, 34 * scaleH, outerH * 1.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 22 * scaleH, coreH * 1.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Anéis de choque ovais correndo ao longo do Mega Optic Blast!
+    if (phase === 'fire') {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 6; i++) {
+        const rx = ((tick * 34 + i * 165) % beamLen);
+        ctx.beginPath();
+        ctx.ellipse(rx, 0, 14, outerH * 1.12, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Explosão de impacto brilhando exatamente onde o feixe atravessa o Dummy!
+      const hitDist = (dummy.x - x) * facing;
+      if (hitDist > 0 && hitDist < beamLen) {
+        const br = 36 + (tick % 4) * 9;
+        ctx.fillStyle = '#ffcb36';
+        ctx.beginPath();
+        ctx.arc(hitDist, 0, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(hitDist, 0, br * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Rostinho Autoral & Super Simpático do Rellik (sem plágio de Fall Guys!):
+   * Olhos expressivos + sobrancelhas móveis + bochechinhas + boquinha que reage à luta!
+   */
+  _drawHeroFace(ctx, x, y, face, tick, outline) {
+    // Bochechinhas coradas sutis (muito simpáticas!)
+    if (face !== 'wide') {
+      ctx.fillStyle = '#ff85b7';
+      ctx.beginPath();
+      ctx.ellipse(x - 10, y + 6, 4.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + 17, y + 6, 4.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (face === 'wide') {
+      // === OLHOS ARREGALADOS NO TALO (ESPECIAL MEGA OPTIC BLAST!) ===
+      const jitter = Math.sin(tick * 2.1) * 1.4;
+      const lx = x - 3;
+      const rx = x + 13;
+
+      // Sobrancelhas erguidas lá em cima no susto/poder!
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(lx - 7, y - 14); ctx.quadraticCurveTo(lx, y - 19, lx + 6, y - 13);
+      ctx.moveTo(rx - 6, y - 13); ctx.quadraticCurveTo(rx, y - 19, rx + 7, y - 14);
+      ctx.stroke();
+
+      // Duas esferas brancas ENORMES arregaladas!
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(lx, y - 2, 7.8, 10.2, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      ctx.beginPath();
+      ctx.ellipse(rx, y - 2, 7.8, 10.2, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+
+      // Pupilas contraídas energizadas (brilhando ciano/escuro!)
+      ctx.fillStyle = tick % 4 < 2 ? '#28e7ff' : outline;
+      ctx.beginPath();
+      ctx.arc(lx + 1 + jitter, y - 2, 3.0, 0, Math.PI * 2);
+      ctx.arc(rx + 1 - jitter, y - 2, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(lx - 1.5, y - 5.5, 1.8, 0, Math.PI * 2);
+      ctx.arc(rx - 1.5, y - 5.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Boca aberta num grito épico de carregamento!
+      ctx.fillStyle = outline;
+      ctx.beginPath();
+      ctx.ellipse(x + 5, y + 12, 6.2, 5.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff9ec4';
+      ctx.beginPath();
+      ctx.ellipse(x + 5, y + 14.5, 3.5, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    if (face === 'hurt') {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x - 7, y - 5); ctx.lineTo(x, y - 1); ctx.lineTo(x - 7, y + 3);
+      ctx.moveTo(x + 15, y - 5); ctx.lineTo(x + 8, y - 1); ctx.lineTo(x + 15, y + 3);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x - 1, y + 10);
+      ctx.quadraticCurveTo(x + 4, y + 6, x + 9, y + 10);
+      ctx.stroke();
+      return;
+    }
+
+    if (face === 'blink' || face === 'relief') {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(x - 2, y, 4.2, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x + 10, y, 4.2, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(x + 4, y + 7, 3.8, 0.15, Math.PI - 0.15);
+      ctx.stroke();
+      return;
+    }
+
+    // Normal / Focus / Effort (dando duro na luta!)
+    const isEffort = face === 'effort';
+    const isFocus = face === 'focus';
+    const lx = x - 2;
+    const rx = x + 10;
+
+    // Olhinhos expressivos redondos-ovais com brilho duplo
+    ctx.fillStyle = outline;
+    const eh = isEffort ? 8.5 : isFocus ? 9.5 : 10.5;
+    drawRoundedRect(ctx, lx - 3.2, y - eh * 0.5, 6.4, eh, 3.2);
+    ctx.fill();
+    drawRoundedRect(ctx, rx - 3.2, y - eh * 0.5, 6.4, eh, 3.2);
+    ctx.fill();
+
+    // Brilho duplo fofo nos olhos
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(lx + 1.1, y - 2.3, 2.0, 0, Math.PI * 2);
+    ctx.arc(rx + 1.1, y - 2.3, 2.0, 0, Math.PI * 2);
+    ctx.arc(lx - 1.0, y + 1.6, 1.0, 0, Math.PI * 2);
+    ctx.arc(rx - 1.0, y + 1.6, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sobrancelhas expressivas!
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.8;
+    ctx.lineCap = 'round';
+    if (isEffort) {
+      // Determinado ("dando duro na luta!")
+      ctx.beginPath();
+      ctx.moveTo(lx - 5, y - 10); ctx.lineTo(lx + 4, y - 6.5);
+      ctx.moveTo(rx + 5, y - 10); ctx.lineTo(rx - 4, y - 6.5);
+      ctx.stroke();
+      // Boca aberta de esforço/grito
+      ctx.fillStyle = outline;
+      ctx.beginPath();
+      ctx.ellipse(x + 4, y + 9.5, 4.6, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isFocus) {
+      ctx.beginPath();
+      ctx.moveTo(lx - 4, y - 9.5); ctx.lineTo(lx + 3, y - 7.5);
+      ctx.moveTo(rx + 4, y - 9.5); ctx.lineTo(rx - 3, y - 7.5);
+      ctx.stroke();
+      // Boquinha séria concentrada
+      ctx.beginPath();
+      ctx.moveTo(x + 1, y + 9); ctx.lineTo(x + 8, y + 8.2);
+      ctx.stroke();
+    } else {
+      // Simpático & tranquilo!
+      ctx.beginPath();
+      ctx.moveTo(lx - 3, y - 9.5); ctx.quadraticCurveTo(lx, y - 11.5, lx + 3, y - 9.5);
+      ctx.moveTo(rx - 3, y - 9.5); ctx.quadraticCurveTo(rx, y - 11.5, rx + 3, y - 9.5);
+      ctx.stroke();
+      // Sorrisinho fofo!
+      ctx.beginPath();
+      ctx.arc(x + 4, y + 7.2, 4.2, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * Desenha o Hero Rosa — Fall Guy Autoral no estilo "Balão":
+   * Silhueta contínua gordinha (sem contornos internos colidindo!) + membros curtos que esticam no golpe!
+   */
+  _drawBalloonHero(ctx, pose, tick, base, shade, light, outline) {
+    const pad = 5.2;
+
+    // Durante o disparo total do Mega Optic Blast (opticMorph >= 0.95),
+    // o próprio boneco rosa se derrete metamorficamente num funil/canhão luminoso!
+    if (pose.opticMorph >= 0.95) {
+      const pulse = Math.sin(tick * 1.4) * 4;
+      ctx.fillStyle = outline;
+      fillBeanBridge(ctx, pose.botX, pose.botY, pose.botR + pad, pose.topX + 6, pose.topY, pose.topR + pad + pulse, -0.05);
+      ctx.beginPath();
+      ctx.arc(pose.botX, pose.botY, pose.botR + pad, 0, Math.PI * 2);
+      ctx.arc(pose.topX + 6, pose.topY, pose.topR + pad + pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = base;
+      fillBeanBridge(ctx, pose.botX, pose.botY, pose.botR, pose.topX + 6, pose.topY, pose.topR + pulse, -0.05);
+      ctx.beginPath();
+      ctx.arc(pose.botX, pose.botY, pose.botR, 0, Math.PI * 2);
+      ctx.arc(pose.topX + 6, pose.topY, pose.topR + pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Brilho ciano/branco escorrendo pelo corpo metamórfico enquanto dispara o raio!
+      ctx.fillStyle = '#ff9ec4';
+      ctx.beginPath();
+      ctx.arc(pose.topX + 4, pose.topY, pose.topR * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
 
     // === PASSADA 1: SILHUETA EXTERNA ÚNICA (O CONTORNO DO BALÃO) ===
     ctx.fillStyle = outline;
     ctx.strokeStyle = outline;
 
-    // Membros traseiros + dianteiros (engrossados para formar a borda externa unificada)
     strokeBalloonLimb(ctx, pose.blSx, pose.blSy, pose.blCx, pose.blCy, pose.blEx, pose.blEy, pose.blW + pad * 2);
     strokeBalloonLimb(ctx, pose.baSx, pose.baSy, pose.baCx, pose.baCy, pose.baEx, pose.baEy, pose.baW + pad * 2);
     strokeBalloonLimb(ctx, pose.flSx, pose.flSy, pose.flCx, pose.flCy, pose.flEx, pose.flEy, pose.flW + pad * 2);
     strokeBalloonLimb(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW + pad * 2);
 
-    // Membrana elástica envolvendo as 3 bolas de sinuca (Quadril <-> Peito <-> Cabeça)
-    fillBalloonBridge(ctx, pose.hipX, pose.hipY, pose.hipR + pad, pose.chestX, pose.chestY, pose.chestR + pad, 0.16);
-    fillBalloonBridge(ctx, pose.chestX, pose.chestY, pose.chestR + pad, pose.headX, pose.headY, pose.headR + pad, 0.22);
+    // Punho/pé elástico engrossado no extremo do golpe!
+    if (pose.fistR > 0) {
+      const isKick = pose.flEx > 48 || pose.flEy < -48;
+      const fx = isKick ? pose.flEx : pose.faEx;
+      const fy = isKick ? pose.flEy : pose.faEy;
+      ctx.beginPath();
+      ctx.arc(fx, fy, pose.fistR + pad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Feijão gordinho contínuo (bulge negativo = sem pescoço nem cintura marcada!)
+    fillBeanBridge(ctx, pose.botX, pose.botY, pose.botR + pad, pose.midX, pose.midY, pose.midR + pad, -0.06);
+    fillBeanBridge(ctx, pose.midX, pose.midY, pose.midR + pad, pose.topX, pose.topY, pose.topR + pad, -0.04);
 
     ctx.beginPath();
-    ctx.arc(pose.hipX, pose.hipY, pose.hipR + pad, 0, Math.PI * 2);
-    ctx.arc(pose.chestX, pose.chestY, pose.chestR + pad, 0, Math.PI * 2);
-    ctx.arc(pose.headX, pose.headY, pose.headR + pad, 0, Math.PI * 2);
+    ctx.arc(pose.botX, pose.botY, pose.botR + pad, 0, Math.PI * 2);
+    ctx.arc(pose.midX, pose.midY, pose.midR + pad, 0, Math.PI * 2);
+    ctx.arc(pose.topX, pose.topY, pose.topR + pad, 0, Math.PI * 2);
     ctx.fill();
 
-    // === PASSADA 2: PELE UNIFICADA DO BALÃO (100% SEM LINHAS INTERNAS!) ===
-    // Membros traseiros em sombra suave (profundidade sem contorno preto cortando a forma!)
+    // === PASSADA 2: PELE UNIFICADA DO BALÃO (100% ZERO CONTORNOS INTERNOS!) ===
+    // Membros traseiros em sombra suave para profundidade sem risco preto!
     ctx.strokeStyle = shade;
     strokeBalloonLimb(ctx, pose.blSx, pose.blSy, pose.blCx, pose.blCy, pose.blEx, pose.blEy, pose.blW);
     strokeBalloonLimb(ctx, pose.baSx, pose.baSy, pose.baCx, pose.baCy, pose.baEx, pose.baEy, pose.baW);
 
-    // Perna da frente + Membrana das 3 bolas + Braço da frente todos na MESMA superfície contínua!
+    // Corpo inteiro de feijão + perna da frente na mesma pele rosa!
     ctx.fillStyle = base;
     ctx.strokeStyle = base;
     strokeBalloonLimb(ctx, pose.flSx, pose.flSy, pose.flCx, pose.flCy, pose.flEx, pose.flEy, pose.flW);
 
-    fillBalloonBridge(ctx, pose.hipX, pose.hipY, pose.hipR, pose.chestX, pose.chestY, pose.chestR, 0.16);
-    fillBalloonBridge(ctx, pose.chestX, pose.chestY, pose.chestR, pose.headX, pose.headY, pose.headR, 0.22);
+    fillBeanBridge(ctx, pose.botX, pose.botY, pose.botR, pose.midX, pose.midY, pose.midR, -0.06);
+    fillBeanBridge(ctx, pose.midX, pose.midY, pose.midR, pose.topX, pose.topY, pose.topR, -0.04);
 
     ctx.beginPath();
-    ctx.arc(pose.hipX, pose.hipY, pose.hipR, 0, Math.PI * 2);
-    ctx.arc(pose.chestX, pose.chestY, pose.chestR, 0, Math.PI * 2);
-    ctx.arc(pose.headX, pose.headY, pose.headR, 0, Math.PI * 2);
+    ctx.arc(pose.botX, pose.botY, pose.botR, 0, Math.PI * 2);
+    ctx.arc(pose.midX, pose.midY, pose.midR, 0, Math.PI * 2);
+    ctx.arc(pose.topX, pose.topY, pose.topR, 0, Math.PI * 2);
     ctx.fill();
 
-    // === PASSADA 3: VOLUME ORGÂNICO DO LÁTEX (SOMBRA CONTÍNUA + BRILHO ESPECULAR) ===
-    // Faixa de sombra cel-shaded contínua na borda posterior das 3 massas
+    // === PASSADA 3: UMA ÚNICA FAIXA DE SOMBRA CEL-SHADED + 1 BRILHO DE BALÃO ===
+    // Sombra contínua acompanhando a curva traseira inteira do feijão (sem parecer 3 bolinhas!)
     ctx.fillStyle = shade;
+    fillBeanBridge(ctx, pose.botX - 6, pose.botY + 1, pose.botR * 0.72, pose.midX - 6, pose.midY, pose.midR * 0.72, -0.04);
+    fillBeanBridge(ctx, pose.midX - 6, pose.midY, pose.midR * 0.72, pose.topX - 5, pose.topY + 1, pose.topR * 0.68, -0.02);
     ctx.beginPath();
-    ctx.arc(pose.hipX - 6, pose.hipY + 2, pose.hipR * 0.62, 0, Math.PI * 2);
-    ctx.arc(pose.chestX - 8, pose.chestY + 2, pose.chestR * 0.62, 0, Math.PI * 2);
-    ctx.arc(pose.headX - 7, pose.headY + 1, pose.headR * 0.56, 0, Math.PI * 2);
+    ctx.arc(pose.botX - 6, pose.botY + 1, pose.botR * 0.72, 0, Math.PI * 2);
+    ctx.arc(pose.topX - 5, pose.topY + 1, pose.topR * 0.68, 0, Math.PI * 2);
     ctx.fill();
 
-    // Reafirma o núcleo frontal limpo de cada bola para a sombra virar uma meia-lua suave e contínua!
+    // Núcleo frontal limpo de feijão único recortando a sombra numa meia-lua contínua e lisa!
     ctx.fillStyle = base;
+    fillBeanBridge(ctx, pose.botX + 4, pose.botY - 1, pose.botR * 0.80, pose.midX + 4, pose.midY - 1, pose.midR * 0.80, -0.04);
+    fillBeanBridge(ctx, pose.midX + 4, pose.midY - 1, pose.midR * 0.80, pose.topX + 4, pose.topY - 1, pose.topR * 0.78, -0.02);
     ctx.beginPath();
-    ctx.arc(pose.hipX + 2, pose.hipY - 1, pose.hipR * 0.72, 0, Math.PI * 2);
-    ctx.arc(pose.chestX + 2, pose.chestY - 1, pose.chestR * 0.76, 0, Math.PI * 2);
-    ctx.arc(pose.headX + 2, pose.headY - 1, pose.headR * 0.74, 0, Math.PI * 2);
+    ctx.arc(pose.botX + 4, pose.botY - 1, pose.botR * 0.80, 0, Math.PI * 2);
+    ctx.arc(pose.topX + 4, pose.topY - 1, pose.topR * 0.78, 0, Math.PI * 2);
     ctx.fill();
 
-    // Braço da frente fundido por cima sem linha interna dividindo o ombro!
+    // Braço da frente fundido liso por cima (e punho/pé elástico se ativo)
     ctx.strokeStyle = base;
     strokeBalloonLimb(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW);
-
-    // Brilho de borracha/balão na curva superior da cabeça e no punho/ombro
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.ellipse(pose.headX - 3, pose.headY - pose.headR * 0.52, 8.5, 4, -0.35, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(pose.chestX + 6, pose.chestY - pose.chestR * 0.42, 7, 3.5, -0.25, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Expressão limpa na bola da cabeça
-    const ex = pose.headX + 6;
-    const ey = pose.headY - 2;
-    if (pose.eyes === 'hurt') {
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 3.2;
-      ctx.lineCap = 'round';
+    if (pose.fistR > 0) {
+      const isKick = pose.flEx > 48 || pose.flEy < -48;
+      const fx = isKick ? pose.flEx : pose.faEx;
+      const fy = isKick ? pose.flEy : pose.faEy;
+      ctx.fillStyle = base;
       ctx.beginPath();
-      ctx.moveTo(ex - 5, ey - 4); ctx.lineTo(ex + 2, ey); ctx.lineTo(ex - 5, ey + 4);
-      ctx.moveTo(ex + 11, ey - 4); ctx.lineTo(ex + 5, ey); ctx.lineTo(ex + 11, ey + 4);
-      ctx.stroke();
-    } else if (pose.eyes === 'blink') {
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(ex - 4, ey); ctx.lineTo(ex + 2, ey);
-      ctx.moveTo(ex + 6, ey); ctx.lineTo(ex + 12, ey);
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = outline;
-      const eh = pose.eyes === 'focus' ? 8.5 : 10.5;
-      drawRoundedRect(ctx, ex - 4, ey - eh * 0.5, 5.5, eh, 2.8);
+      ctx.arc(fx, fy, pose.fistR, 0, Math.PI * 2);
       ctx.fill();
-      drawRoundedRect(ctx, ex + 6, ey - eh * 0.5, 5.5, eh, 2.8);
-      ctx.fill();
-
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = light;
       ctx.beginPath();
-      ctx.arc(ex - 0.8, ey - 2.2, 1.6, 0, Math.PI * 2);
-      ctx.arc(ex + 9.2, ey - 2.2, 1.6, 0, Math.PI * 2);
+      ctx.ellipse(fx - 2, fy - pose.fistR * 0.35, pose.fistR * 0.42, pose.fistR * 0.22, -0.3, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // 1 brilho suave de látex/balão no topo do feijão
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.ellipse(pose.topX - 4, pose.topY - pose.topR * 0.56, 10, 4.5, -0.32, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rostinho autoral simpático do Rellik!
+    this._drawHeroFace(ctx, pose.topX + 5, pose.topY + 2, pose.face, tick, outline);
   }
 
   _drawFighter(ctx, fighter, tick) {
@@ -1054,7 +1386,6 @@ export class GameRenderer {
     ctx.translate(fighter.x, fighter.y);
     ctx.scale(fighter.facing * fighter.scaleX, fighter.scaleY);
 
-    // Pulo / Rolamento em bolinha giratória elástica (sem contornos internos!)
     if (pose.isJumpBall) {
       const r = 30;
       ctx.save();
@@ -1098,10 +1429,8 @@ export class GameRenderer {
     }
 
     if (!fighter.isDummy) {
-      // === PERSONAGEM ROSA: 3 BOLAS DE SINUCA NO BALÃO (PLASTICIDADE TOTAL!) ===
-      this._drawBalloonHero(ctx, pose, base, shade, light, outline);
+      this._drawBalloonHero(ctx, pose, tick, base, shade, light, outline);
     } else {
-      // === DUMMY DE TREINO ===
       drawCapsuleLimb(ctx, pose.blSx, pose.blSy, pose.blEx, pose.blEy, 18, shade, outline);
       drawCapsuleLimb(ctx, pose.baSx, pose.baSy, pose.baEx, pose.baEy, 16, shade, outline);
       drawCapsuleLimb(ctx, pose.flSx, pose.flSy, pose.flEx, pose.flEy, 19, base, outline);
@@ -1151,7 +1480,6 @@ export class GameRenderer {
       drawCapsuleLimb(ctx, pose.faSx, pose.faSy, pose.faEx, pose.faEy, 17, base, outline);
     }
 
-    // Rastro de impacto chapado (smear)
     if (pose.hasSmear) {
       ctx.strokeStyle = pose.smearColor;
       ctx.lineWidth = 13;
@@ -1162,7 +1490,6 @@ export class GameRenderer {
       ctx.stroke();
     }
 
-    // Escudo chapado de defesa
     if (fighter.guardActive && fighter.state !== 'ATTACK' && fighter.state !== 'HITSTUN') {
       const shieldY = fighter.guardCrouching ? -44 : -72;
       const shieldH = fighter.guardCrouching ? 42 : 62;
@@ -1296,7 +1623,7 @@ export class GameRenderer {
     ctx.font = `900 ${Math.max(9, Math.round(superH * 0.92))}px system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(isFull ? 'HYPER PRONTO! APERTE ★' : `HYPER ${Math.floor(state.hero.superMeter)}%`, padX, superY + superH + 4);
+    ctx.fillText(isFull ? 'OPTIC BLAST PRONTO! ★' : `HYPER ${Math.floor(state.hero.superMeter)}%`, padX, superY + superH + 4);
 
     if (state.combo.displayTimer > 0 && state.combo.hits > 0) {
       const pop = Math.min(1, state.combo.popScale);
@@ -1315,7 +1642,7 @@ export class GameRenderer {
       ctx.strokeStyle = PALETTE.outline;
       const hitText = `${state.combo.hits} ${state.combo.hits === 1 ? 'HIT' : 'HITS'}`;
       ctx.strokeText(hitText, 0, 0);
-      ctx.fillStyle = state.combo.hits >= 5 ? '#ffbe22' : '#ff5c9b';
+      ctx.fillStyle = state.combo.hits >= 20 ? '#28e7ff' : state.combo.hits >= 5 ? '#ffbe22' : '#ff5c9b';
       ctx.fillText(hitText, 0, 0);
 
       if (state.combo.callout) {
@@ -1335,9 +1662,9 @@ export class GameRenderer {
 
     if (state.superBannerTimer > 0 || state.hyperFinishTimer > 0) {
       const isFinish = state.hyperFinishTimer > 0;
-      const text = isFinish ? 'HYPER RELLIK FINISH!!' : 'HYPER RELLIK COMBO!!';
+      const text = isFinish ? 'MEGA OPTIC FINISH!!' : 'MEGA OPTIC BLAST!!';
       ctx.save();
-      ctx.translate(cw * 0.5, ch * 0.34);
+      ctx.translate(cw * 0.5, ch * 0.30);
       ctx.rotate(-0.04);
 
       ctx.fillStyle = isFinish ? '#ff3b9a' : '#150d2e';

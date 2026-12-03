@@ -70,6 +70,17 @@ const state = {
   launcherHintTimer: 0,
   shakeFrames: 0,
   shakeStrength: 0,
+  tableShake: 0,
+  tableShakeStrength: 0,
+  opticBeam: {
+    active: false,
+    phase: 'off', // 'charge' | 'fire' | 'retract'
+    progress: 0,
+    x: 0,
+    y: 0,
+    facing: 1,
+    halfHeight: 72
+  },
   showHitboxes: false,
   fps: 60,
   combo: {
@@ -178,7 +189,15 @@ function spawnProjectileFromPool(fighter, move) {
   slot.isSuper = Boolean(spec.isSuper);
 }
 
+function triggerTableShake(strength = 0.85, frames = 16) {
+  state.tableShake = Math.max(state.tableShake, frames);
+  state.tableShakeStrength = Math.max(state.tableShakeStrength, strength);
+}
+
 function getComboTitle(hits, moveTag) {
+  if (hits >= 48) return 'MEGA OPTIC FINISH!!';
+  if (hits >= 30) return 'OPTIC OVERDRIVE!!';
+  if (hits >= 18) return 'BEAM ANNIHILATION!!';
   if (moveTag && moveTag.includes('!')) return moveTag;
   if (hits >= 10) return 'UNCANNY RELLIK!!';
   if (hits >= 7) return 'HYPER MARVELOUS!!';
@@ -191,15 +210,26 @@ function getComboTitle(hits, moveTag) {
 function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
   const result = dummy.receiveHit(hitSpec, hero.facing);
   const heavy = (hitSpec.damage || 0) >= 80 || Boolean(hitSpec.isSuper) || Boolean(hitSpec.isLauncher);
+  const medium = (hitSpec.damage || 0) >= 48;
 
-  state.hitstop = Math.max(state.hitstop, hitSpec.hitstop || 4);
-  state.shakeFrames = heavy ? 10 : 5;
-  state.shakeStrength = result.blocked ? 3.5 : heavy ? 10 : 4.8;
+  if (hitSpec.hitstop !== 0) {
+    state.hitstop = Math.max(state.hitstop, hitSpec.hitstop || 4);
+  }
+  state.shakeFrames = Math.max(state.shakeFrames, heavy ? 10 : 5);
+  state.shakeStrength = Math.max(state.shakeStrength, result.blocked ? 3.5 : heavy ? 10 : 4.8);
+
+  if (heavy || hitSpec.isHyperFinish) {
+    triggerTableShake(hitSpec.isHyperFinish ? 1.45 : 1.0, hitSpec.isHyperFinish ? 28 : 16);
+  } else if (medium) {
+    triggerTableShake(0.55, 10);
+  }
 
   spawnImpact(impactX, impactY, result.blocked, heavy);
 
   if (result.blocked) {
-    sound.playBlock(heavy || Boolean(hitSpec.isProjectile), impactX);
+    if (!hitSpec.quietAudio) {
+      sound.playBlock(heavy || Boolean(hitSpec.isProjectile), impactX);
+    }
     hero.superMeter = Math.min(100, hero.superMeter + (hitSpec.meterGain || 6) * 0.45);
   } else {
     if (hitSpec.isLauncher) {
@@ -210,6 +240,10 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
     } else if (hitSpec.isHyperFinish) {
       sound.playHyperFinish(impactX);
       sound.playVoice('voice_hurt_heavy', impactX);
+    } else if (hitSpec.isBeamTick) {
+      if (!hitSpec.quietAudio) {
+        sound.playBeamTick(impactX);
+      }
     } else if (hitSpec.isProjectile && !hitSpec.isSuper) {
       sound.playFireballHit(impactX);
       sound.playVoice('voice_hurt_heavy', impactX);
@@ -265,7 +299,10 @@ const fighterCallbacks = {
   },
   onJump: (fighter) => sound.playJump(fighter.x),
   onLand: (fighter, heavy) => sound.playLand(fighter.x, heavy),
-  onKnockdown: (fighter) => sound.playKnockdown(fighter.x),
+  onKnockdown: (fighter) => {
+    sound.playKnockdown(fighter.x);
+    triggerTableShake(0.95, 16);
+  },
   onGetup: (fighter) => sound.playGetup(fighter.x),
   onWhiff: (tier, fighter) => {
     const x = fighter ? fighter.x : STAGE.width * 0.5;
@@ -284,12 +321,17 @@ const fighterCallbacks = {
     }
   },
   onSuperStart: (fighter, move) => {
-    state.superFreeze = move.superFreeze || 22;
-    state.hyperBgTimer = move.hyperBgDuration || 108;
-    state.superBannerTimer = 50;
-    state.shakeFrames = 14;
-    state.shakeStrength = 8;
+    state.superFreeze = move.superFreeze || 26;
+    state.hyperBgTimer = move.hyperBgDuration || 174;
+    state.superBannerTimer = 64;
+    state.shakeFrames = 18;
+    state.shakeStrength = 9;
+    triggerTableShake(1.15, 24);
     sound.playHyperDrama(fighter ? fighter.x : STAGE.width * 0.5);
+  },
+  onBeamFire: (fighter) => {
+    sound.playOpticBeam(fighter ? fighter.x : STAGE.width * 0.5);
+    triggerTableShake(1.1, 24);
   },
   onSpawnProjectile: (fighter, move) => {
     spawnProjectileFromPool(fighter, move);
@@ -301,6 +343,7 @@ const fighterCallbacks = {
     sound.playGroundSlam(fighter.x);
     state.shakeFrames = 11;
     state.shakeStrength = 9;
+    triggerTableShake(1.25, 22);
     spawnImpact(fighter.x, STAGE.floorY - 12, false, true);
   },
   onDummyRecover: () => {
@@ -327,6 +370,12 @@ function stepSimulation() {
   state.tick++;
 
   if (state.shakeFrames > 0) state.shakeFrames--;
+  if (state.tableShake > 0) {
+    state.tableShake--;
+    if (state.tableShake <= 0) state.tableShakeStrength = 0;
+  } else {
+    state.tableShakeStrength *= 0.85;
+  }
   if (state.hyperBgTimer > 0) state.hyperBgTimer--;
   if (state.superBannerTimer > 0) state.superBannerTimer--;
   if (state.hyperFinishTimer > 0) state.hyperFinishTimer--;
@@ -369,6 +418,88 @@ function stepSimulation() {
     const impactX = (Math.max(activeHitbox.x, dummy.hurtbox.x) + Math.min(activeHitbox.x + activeHitbox.w, dummy.hurtbox.x + dummy.hurtbox.w)) * 0.5;
     const impactY = (Math.max(activeHitbox.y, dummy.hurtbox.y) + Math.min(activeHitbox.y + activeHitbox.h, dummy.hurtbox.y + dummy.hurtbox.h)) * 0.5;
     registerHitOnDummy(hero.currentMove, impactX, impactY, hero.currentMove.tag);
+  }
+
+  // MEGA OPTIC BLAST (Feixe contínuo estilo Ciclope — 48 HITS + metamorfose!)
+  const beamState = state.opticBeam;
+  if (hero.state === 'ATTACK' && hero.currentMove && hero.currentMove.beam) {
+    const m = hero.currentMove;
+    const b = m.beam;
+    beamState.active = true;
+    beamState.x = hero.x + hero.facing * b.offsetX;
+    beamState.y = hero.y + b.offsetY;
+    beamState.facing = hero.facing;
+    beamState.halfHeight = b.halfHeight;
+
+    if (hero.moveFrame < m.startup) {
+      beamState.phase = 'charge';
+      beamState.progress = hero.moveFrame / m.startup;
+    } else if (hero.moveFrame < m.startup + m.active) {
+      beamState.phase = 'fire';
+      beamState.progress = (hero.moveFrame - m.startup) / m.active;
+      state.shakeFrames = Math.max(state.shakeFrames, 4);
+      state.shakeStrength = Math.max(state.shakeStrength, 5.5);
+      triggerTableShake(0.95, 10);
+
+      // Faíscas correndo pelo feixe
+      if (state.tick % 2 === 0) {
+        const sparkX = beamState.x + beamState.facing * (40 + Math.random() * 560);
+        const sparkY = beamState.y + (Math.random() - 0.5) * b.halfHeight * 1.4;
+        spawnParticle('spark', sparkX, sparkY, beamState.facing * 14, (Math.random() - 0.5) * 3, 12, 0, state.tick % 4 === 0 ? '#ffffff' : '#28e7ff', 8);
+      }
+
+      if (hero.beamHitCooldown > 0) hero.beamHitCooldown--;
+      if (hero.beamHitsDealt < b.totalHits && hero.beamHitCooldown <= 0) {
+        // Verifica se o dummy está na frente do canhão e dentro da faixa vertical do feixe
+        const dBox = dummy.hurtbox;
+        const beamLeft = beamState.facing === 1 ? beamState.x - 10 : -180;
+        const beamRight = beamState.facing === 1 ? STAGE.width + 180 : beamState.x + 10;
+        projRect.x = beamLeft;
+        projRect.y = beamState.y - b.halfHeight;
+        projRect.w = beamRight - beamLeft;
+        projRect.h = b.halfHeight * 2;
+
+        if (rectsOverlap(projRect, dBox)) {
+          hero.moveHitConnected = true;
+          hero.beamHitsDealt++;
+          hero.beamHitCooldown = b.hitInterval;
+          const isFinalHit = hero.beamHitsDealt >= b.totalHits;
+
+          registerHitOnDummy(
+            {
+              damage: isFinalHit ? b.finalDamage : b.damage,
+              chip: b.chip,
+              hitstun: b.hitstun,
+              blockstun: b.blockstun,
+              hitstop: isFinalHit ? 14 : 0,
+              pushback: isFinalHit ? b.finalPushback : b.pushback,
+              launchY: isFinalHit ? b.launchY : 0,
+              knockdown: isFinalHit,
+              meterGain: 0,
+              hitHeight: 'mid',
+              isSuper: true,
+              isBeamTick: !isFinalHit,
+              isHyperFinish: isFinalHit,
+              quietAudio: !isFinalHit && (hero.beamHitsDealt % 3 !== 1)
+            },
+            dummy.x - beamState.facing * 12,
+            Math.max(dBox.y + 18, Math.min(dBox.y + dBox.h - 18, beamState.y + (Math.random() - 0.5) * 44)),
+            isFinalHit ? 'MEGA OPTIC FINISH!!' : 'MEGA OPTIC BLAST!!'
+          );
+
+          if (isFinalHit) {
+            state.hyperFinishTimer = 54;
+            state.hyperBgTimer = Math.max(state.hyperBgTimer, 56);
+          }
+        }
+      }
+    } else {
+      beamState.phase = 'retract';
+      beamState.progress = Math.min(1, (hero.moveFrame - m.startup - m.active) / m.recovery);
+    }
+  } else {
+    beamState.active = false;
+    beamState.phase = 'off';
   }
 
   // Projéteis (Pool fixo)
