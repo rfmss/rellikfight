@@ -25,6 +25,8 @@ export function resolveDpadDirection(dx, dy, width) {
   return 'UR';
 }
 
+const HAPTICS_STORAGE_KEY = 'rellik_haptics_v1';
+
 let lastVibrateTs = 0;
 function safeVibrate(pattern) {
   const now = performance.now();
@@ -48,6 +50,7 @@ export class InputController {
 
     this.preset = 'arcade'; // 'arcade' | 'kofas'
     this.autoChainToggle = false;
+    this.haptics = this._loadHaptics();
 
     this.touchDir = 'N';
     this.dpadPointerId = null;
@@ -108,6 +111,44 @@ export class InputController {
     this._bindActionButtons();
     this._bindTwoFingerGuard();
     this._bindKeyboard();
+  }
+
+  _loadHaptics() {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(HAPTICS_STORAGE_KEY) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          dpad: parsed.dpad !== false,
+          buttons: parsed.buttons !== false
+        };
+      }
+    } catch (_) {}
+    return { dpad: true, buttons: true };
+  }
+
+  _saveHaptics() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(HAPTICS_STORAGE_KEY, JSON.stringify(this.haptics));
+      }
+    } catch (_) {}
+  }
+
+  setHaptics({ dpad, buttons }) {
+    if (typeof dpad === 'boolean') this.haptics.dpad = dpad;
+    if (typeof buttons === 'boolean') this.haptics.buttons = buttons;
+    this._saveHaptics();
+  }
+
+  getHaptics() {
+    return { dpad: this.haptics.dpad, buttons: this.haptics.buttons };
+  }
+
+  _vibrate(channel, pattern) {
+    if (channel === 'dpad' && !this.haptics.dpad) return;
+    if (channel === 'buttons' && !this.haptics.buttons) return;
+    safeVibrate(pattern);
   }
 
   setPreset(preset) {
@@ -194,7 +235,7 @@ export class InputController {
     if (hasUp && !this.prevWasUp && now - this.lastDownAt <= 260) {
       this.superJumpQueuedUntil = now + 200;
       this.lastDownAt = 0;
-      safeVibrate(16);
+      this._vibrate('dpad', 16);
     }
     this.prevWasUp = hasUp;
 
@@ -205,7 +246,7 @@ export class InputController {
         this.lastDashAt = now;
         this.lastHorizTapAt = 0;
         this.lastHorizTapDir = '';
-        safeVibrate(14);
+        this._vibrate('dpad', 14);
       } else {
         this.lastHorizTapDir = horiz;
         this.lastHorizTapAt = now;
@@ -282,7 +323,7 @@ export class InputController {
             this.dpadSwipeFired = true;
             this.lastDashAt = now;
             this._emit(dx > 0 ? 'DASH_R' : 'DASH_L');
-            safeVibrate(14);
+            this._vibrate('dpad', 14);
           }
         }
       }
@@ -309,9 +350,9 @@ export class InputController {
     this._trackDirectionGestures(nextDir);
 
     if (CARDINALS.has(nextDir)) {
-      safeVibrate(20);
+      this._vibrate('dpad', 20);
     } else if (DIAGONALS.has(nextDir)) {
-      safeVibrate(8);
+      this._vibrate('dpad', 8);
     }
 
     this.dpadArms.U.classList.toggle('active', nextDir.includes('U'));
@@ -345,13 +386,13 @@ export class InputController {
           this.lkHoldTimer = window.setTimeout(() => {
             this.lkHoldTimer = null;
           }, 150);
-          safeVibrate(10);
+          this._vibrate('buttons', 10);
           return;
         }
 
         // Todos os botões (inclusive SUPER!) com LATÊNCIA ZERO no pointerdown!
         this._emit(action);
-        safeVibrate(action === 'SUPER' ? 28 : 10);
+        this._vibrate('buttons', action === 'SUPER' ? 28 : 10);
       });
 
       const releaseBtn = (e) => {
@@ -408,7 +449,7 @@ export class InputController {
         const avgDy = sumDy / count;
         const rect = this.arenaViewport.getBoundingClientRect();
         this.twoFingerCrouch = avgDy > 22 || avgY > rect.top + rect.height * 0.62;
-        if (!wasActive) safeVibrate(12);
+        if (!wasActive) this._vibrate('buttons', 12);
       } else {
         this.twoFingerCrouch = false;
       }
@@ -452,7 +493,7 @@ export class InputController {
             entry.swiped = true;
             this.lastDashAt = now;
             this._emit(dx > 0 ? 'DASH_R' : 'DASH_L');
-            safeVibrate(14);
+            this._vibrate('dpad', 14);
           }
         }
       }

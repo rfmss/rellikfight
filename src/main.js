@@ -20,6 +20,11 @@ const dummyModeLabel = document.getElementById('dummy-mode-label');
 const btnAutoChain = document.getElementById('btn-auto-chain');
 const btnEditHud = document.getElementById('btn-edit-hud');
 const btnHitbox = document.getElementById('btn-hitbox');
+const btnVibrate = document.getElementById('btn-vibrate');
+const vibrateModeLabel = document.getElementById('vibrate-mode-label');
+const btnVibAll = document.getElementById('btn-vib-all');
+const btnVibDpad = document.getElementById('btn-vib-dpad');
+const btnVibButtons = document.getElementById('btn-vib-buttons');
 const btnSound = document.getElementById('btn-sound');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const portraitGuard = document.getElementById('portrait-guard');
@@ -670,6 +675,85 @@ btnHitbox.addEventListener('click', () => {
   btnHitbox.setAttribute('aria-pressed', String(state.showHitboxes));
   sound.playToggle(state.showHitboxes);
 });
+
+// Controles independentes de Vibração: Tudo ON/OFF, só Direcional e só Botões (salvo em localStorage!)
+function syncHapticsUI(pulsePreview = false) {
+  const h = input.getHaptics();
+  const anyOn = h.dpad || h.buttons;
+  const allOn = h.dpad && h.buttons;
+
+  if (vibrateModeLabel) {
+    vibrateModeLabel.textContent = allOn ? 'TUDO' : h.buttons ? 'BOT' : h.dpad ? 'DIR' : 'OFF';
+  }
+  if (btnVibrate) {
+    btnVibrate.classList.toggle('active', anyOn);
+    btnVibrate.setAttribute('aria-pressed', String(anyOn));
+  }
+  if (btnVibAll) {
+    btnVibAll.classList.toggle('active', allOn);
+    btnVibAll.setAttribute('aria-pressed', String(allOn));
+  }
+  if (btnVibDpad) {
+    btnVibDpad.classList.toggle('active', h.dpad);
+    btnVibDpad.setAttribute('aria-pressed', String(h.dpad));
+  }
+  if (btnVibButtons) {
+    btnVibButtons.classList.toggle('active', h.buttons);
+    btnVibButtons.setAttribute('aria-pressed', String(h.buttons));
+  }
+
+  if (pulsePreview && anyOn && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try { navigator.vibrate(14); } catch (_) {}
+  }
+}
+
+if (btnVibrate) {
+  btnVibrate.addEventListener('click', () => {
+    sound.unlock();
+    const h = input.getHaptics();
+    // Cicla: TUDO -> SÓ BOTÕES -> SÓ DIRECIONAL -> OFF -> TUDO
+    if (h.dpad && h.buttons) input.setHaptics({ dpad: false, buttons: true });
+    else if (!h.dpad && h.buttons) input.setHaptics({ dpad: true, buttons: false });
+    else if (h.dpad && !h.buttons) input.setHaptics({ dpad: false, buttons: false });
+    else input.setHaptics({ dpad: true, buttons: true });
+    const next = input.getHaptics();
+    sound.playToggle(next.dpad || next.buttons);
+    syncHapticsUI(true);
+  });
+}
+
+if (btnVibAll) {
+  btnVibAll.addEventListener('click', () => {
+    sound.unlock();
+    const h = input.getHaptics();
+    const nextAll = !(h.dpad && h.buttons);
+    input.setHaptics({ dpad: nextAll, buttons: nextAll });
+    sound.playToggle(nextAll);
+    syncHapticsUI(nextAll);
+  });
+}
+
+if (btnVibDpad) {
+  btnVibDpad.addEventListener('click', () => {
+    sound.unlock();
+    const h = input.getHaptics();
+    input.setHaptics({ dpad: !h.dpad });
+    sound.playToggle(!h.dpad);
+    syncHapticsUI(!h.dpad);
+  });
+}
+
+if (btnVibButtons) {
+  btnVibButtons.addEventListener('click', () => {
+    sound.unlock();
+    const h = input.getHaptics();
+    input.setHaptics({ buttons: !h.buttons });
+    sound.playToggle(!h.buttons);
+    syncHapticsUI(!h.buttons);
+  });
+}
+
+syncHapticsUI(false);
 
 btnSound.addEventListener('click', () => {
   const next = !sound.enabled;

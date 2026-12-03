@@ -23,7 +23,7 @@
     <!-- Barra superior ultra-discreta -->
     <header class="top-utility-bar" aria-label="Opções">
       <div class="utility-group utility-left">
-        <span class="brand-pill">RELLIK v0.8.2</span>
+        <span class="brand-pill">RELLIK v0.8.3</span>
         <button id="btn-dummy-mode" class="util-btn" type="button" title="Comportamento do Biro">
           BIRO: <strong id="dummy-mode-label">MISTO</strong>
         </button>
@@ -36,6 +36,9 @@
           EDITAR
         </button>
         <button id="btn-hitbox" class="util-btn" type="button" aria-pressed="false" title="Mostrar Hitboxes">BOX</button>
+        <button id="btn-vibrate" class="util-btn active" type="button" title="Alternar vibração (Tudo / Botões / Direcional / Off)">
+          VIB: <strong id="vibrate-mode-label">TUDO</strong>
+        </button>
         <button id="btn-sound" class="util-btn active" type="button" aria-pressed="true" title="Som">SOM</button>
         <button id="btn-fullscreen" class="util-btn" type="button" title="Tela Cheia Paisagem">TELA</button>
       </div>
@@ -63,6 +66,15 @@
           <input id="slider-opacity" type="range" min="45" max="100" step="5" value="95" />
           <strong id="val-opacity">95%</strong>
         </label>
+      </div>
+
+      <div class="editor-row editor-haptics">
+        <span class="editor-title">VIBRAÇÃO</span>
+        <div class="preset-pills">
+          <button id="btn-vib-all" class="preset-btn active" type="button" aria-pressed="true">TUDO</button>
+          <button id="btn-vib-dpad" class="preset-btn active" type="button" aria-pressed="true">DIRECIONAL</button>
+          <button id="btn-vib-buttons" class="preset-btn active" type="button" aria-pressed="true">BOTÕES</button>
+        </div>
       </div>
 
       <div class="editor-row editor-actions">
