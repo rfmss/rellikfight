@@ -132,19 +132,50 @@ function fillBeanBridge(ctx, x1, y1, r1, x2, y2, r2, bulge) {
   ctx.fill();
 }
 
-function strokeBalloonLimb(ctx, x1, y1, cx, cy, x2, y2, width) {
+function strokeBalloonSegment(ctx, x1, y1, x2, y2, width) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.lineWidth = width;
   ctx.beginPath();
   ctx.moveTo(x1, y1);
-  ctx.quadraticCurveTo(cx, cy, x2, y2);
+  ctx.lineTo(x2, y2);
   ctx.stroke();
 }
 
 /**
+ * Ossatura mínima articulada de brinquedo (2 ossinhos por membro: Ombro->Cotovelo->Pulso / Quadril->Joelho->Tornozelo).
+ * Calcula a junta (cotovelo/joelho) por cinemática inversa 2D (Zero-GC, grava direto em outObj!).
+ * bendDir: +1 dobra pra frente (joelho), -1 dobra pra trás/baixo (cotovelo).
+ */
+function solveTwoBone(sx, sy, ex, ey, l1, l2, bendDir, outXKey, outYKey, target) {
+  const dx = ex - sx;
+  const dy = ey - sy;
+  const rawDist = Math.hypot(dx, dy) || 0.001;
+  // Se esticou muito (golpe elástico!), acompanha esticando proporcionalmente os 2 ossinhos
+  const maxReach = l1 + l2;
+  let a = l1;
+  let b = l2;
+  let dist = rawDist;
+  if (rawDist > maxReach * 0.98) {
+    const scale = rawDist / (maxReach * 0.98);
+    a *= scale;
+    b *= scale;
+  } else if (rawDist < Math.abs(l1 - l2) + 2) {
+    dist = Math.abs(l1 - l2) + 2;
+  }
+
+  const baseAngle = Math.atan2(dy, dx);
+  const cosAngle = Math.max(-1, Math.min(1, (a * a + dist * dist - b * b) / (2 * a * dist)));
+  const offset = Math.acos(cosAngle) * bendDir;
+  const jointAngle = baseAngle + offset;
+
+  target[outXKey] = sx + Math.cos(jointAngle) * a;
+  target[outYKey] = sy + Math.sin(jointAngle) * a;
+}
+
+/**
  * Desenha uma MÃO / PUNHO FECHADO morfo no estilo balão (usada na Passada 1 com pad e na Passada 2 sem pad!).
- * Cresce proporcionalmente à potência do soco (Fraco -> Médio -> Forte gigante!) sem contornos internos!
+ * Presente sempre na ponta dos dois braços (ossatura de brinquedo) e cresce conforme a potência do golpe!
  */
 function fillMorphHand(ctx, x, y, angle, size, pad) {
   const s = size;
@@ -154,26 +185,26 @@ function fillMorphHand(ctx, x, y, angle, size, pad) {
   ctx.rotate(angle);
 
   // Palma/punho fechado parrudo
-  drawRoundedRect(ctx, -s * 0.62 - p, -s * 0.68 - p, s * 1.48 + p * 2, s * 1.36 + p * 2, s * 0.56 + p);
+  drawRoundedRect(ctx, -s * 0.56 - p, -s * 0.64 - p, s * 1.42 + p * 2, s * 1.28 + p * 2, s * 0.54 + p);
   ctx.fill();
 
   // Polegarzinho dobrado em cima marcando a silhueta clara de mão fechada!
   ctx.beginPath();
-  ctx.ellipse(s * 0.06, -s * 0.66, s * 0.44 + p, s * 0.30 + p, -0.22, 0, Math.PI * 2);
+  ctx.ellipse(s * 0.06, -s * 0.62, s * 0.42 + p, s * 0.28 + p, -0.22, 0, Math.PI * 2);
   ctx.fill();
 
-  // Nós frontais dos dedos (dão volume e leitura imediata de punho!)
+  // Nós frontais dos dedos
   ctx.beginPath();
-  ctx.ellipse(s * 0.72, -s * 0.24, s * 0.28 + p, s * 0.34 + p, 0, 0, Math.PI * 2);
-  ctx.ellipse(s * 0.72, s * 0.22, s * 0.26 + p, s * 0.32 + p, 0, 0, Math.PI * 2);
+  ctx.ellipse(s * 0.68, -s * 0.22, s * 0.26 + p, s * 0.32 + p, 0, 0, Math.PI * 2);
+  ctx.ellipse(s * 0.68, s * 0.20, s * 0.24 + p, s * 0.30 + p, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
 }
 
 /**
- * Desenha um PÉ MORFO (calcanhar + arco + ponta dos dedos + sola) no estilo balão!
- * Cresce proporcionalmente à potência do chute (Fraco -> Médio -> Forte gigante!) sem contornos internos!
+ * Desenha um PÉ MORFO (calcanhar + arco + bico dos dedos + sola) no estilo balão!
+ * Presente sempre na ponta das duas pernas (ossatura de brinquedo) e cresce conforme a potência do chute!
  */
 function fillMorphFoot(ctx, x, y, angle, size, pad) {
   const s = size;
@@ -182,18 +213,18 @@ function fillMorphFoot(ctx, x, y, angle, size, pad) {
   ctx.translate(x, y);
   ctx.rotate(angle);
 
-  // Calcanhar arredondado na base traseira
+  // Calcanhar arredondado atrás
   ctx.beginPath();
-  ctx.arc(-s * 0.32, s * 0.36, s * 0.48 + p, 0, Math.PI * 2);
+  ctx.arc(-s * 0.42, -s * 0.14, s * 0.46 + p, 0, Math.PI * 2);
   ctx.fill();
 
-  // Sola firme e corpo do pé apontando na direção do chute (dedões para cima/frente!)
-  drawRoundedRect(ctx, -s * 0.52 - p, -s * 0.96 - p, s * 1.12 + p * 2, s * 1.62 + p * 2, s * 0.46 + p);
+  // Sola horizontal firme apontando pra frente (+X) com bico arredondado
+  drawRoundedRect(ctx, -s * 0.72 - p, -s * 0.52 - p, s * 1.62 + p * 2, s * 0.86 + p * 2, s * 0.40 + p);
   ctx.fill();
 
-  // Ponta gordinha dos dedos (bico do pé bem reconhecível na silhueta!)
+  // Ponta gordinha dos dedos na frente
   ctx.beginPath();
-  ctx.ellipse(s * 0.14, -s * 0.88, s * 0.56 + p, s * 0.44 + p, 0.12, 0, Math.PI * 2);
+  ctx.ellipse(s * 0.72, -s * 0.04, s * 0.44 + p, s * 0.38 + p, -0.10, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
@@ -218,8 +249,12 @@ const POSE = {
   blSx: -12, blSy: -30, blCx: -15, blCy: -18, blEx: -16, blEy: -9,
   flSx: 12,  flSy: -30, flCx: 15,  flCy: -18, flEx: 17,  flEy: -9,
 
-  faW: 17, baW: 15, flW: 19, blW: 17,
-  // Extremidade morfa ativa: mão ou pé que cresce com a potência (Fraco / Médio / Forte)!
+  faW: 15, baW: 14, flW: 17, blW: 15,
+  // Ossatura mínima: mãozinhas e pézinhos SEMPRE presentes nas 4 extremidades (crescem no golpe!)
+  baHandSize: 10.5, baHandAngle: 0,
+  faHandSize: 11.5, faHandAngle: -0.25,
+  blFootSize: 12.0, blFootAngle: 0,
+  flFootSize: 12.5, flFootAngle: 0,
   attackEnd: 'none', // 'none' | 'hand' | 'foot'
   attackEndSize: 0,
   attackEndAngle: 0,
@@ -269,12 +304,16 @@ function computePose(fighter, tick) {
   // Dummy legacy
   p.bodyX = 0; p.bodyY = -66 + idleBob; p.bodyTilt = 0.04; p.bodyW = 54; p.bodyH = 88;
 
-  // Bracinhos e perninhas curtinhos & fofinhos no repouso!
-  p.baSx = p.midX - 12; p.baSy = p.midY - 3; p.baCx = -8;  p.baCy = -58 + idleBob; p.baEx = 10; p.baEy = -60 + idleBob;
-  p.faSx = p.midX + 13; p.faSy = p.midY - 2; p.faCx = 20;  p.faCy = -60 + idleBob; p.faEx = 27; p.faEy = -66 + lagBob;
-  p.blSx = p.botX - 12; p.blSy = p.botY + 11; p.blCx = -15; p.blCy = -18; p.blEx = -16; p.blEy = -9;
-  p.flSx = p.botX + 12; p.flSy = p.botY + 11; p.flCx = 16;  p.flCy = -18; p.flEx = 17;  p.flEy = -9;
-  p.faW = 17; p.baW = 15; p.flW = 19; p.blW = 17;
+  // Bracinhos e perninhas curtinhos com ossatura mínima (cotovelo/joelho + mãozinhas e pézinhos!)
+  p.baSx = p.midX - 12; p.baSy = p.midY - 3; p.baEx = 10; p.baEy = -60 + idleBob;
+  p.faSx = p.midX + 12; p.faSy = p.midY - 2; p.faEx = 27; p.faEy = -68 + lagBob;
+  p.blSx = p.botX - 11; p.blSy = p.botY + 12; p.blEx = -16; p.blEy = -6;
+  p.flSx = p.botX + 11; p.flSy = p.botY + 12; p.flEx = 18;  p.flEy = -6;
+  p.faW = 15; p.baW = 14; p.flW = 17; p.blW = 15;
+  p.baHandSize = 10.5; p.baHandAngle = -0.15;
+  p.faHandSize = 11.5; p.faHandAngle = -0.35;
+  p.blFootSize = 12.0; p.blFootAngle = 0;
+  p.flFootSize = 12.5; p.flFootAngle = 0;
   p.attackEnd = 'none';
   p.attackEndSize = 0;
   p.attackEndAngle = 0;
@@ -350,20 +389,18 @@ function computePose(fighter, tick) {
     p.bodyTilt = forward ? 0.14 : -0.1;
 
     p.blSx = p.botX - 10; p.blSy = p.botY + 10;
-    p.blCx = -stride * 0.5; p.blCy = -20 - Math.max(0, -stride * 0.25);
-    p.blEx = -stride; p.blEy = -9 - Math.max(0, -stride * 0.45);
+    p.blEx = -stride; p.blEy = -6 - Math.max(0, -stride * 0.45);
+    p.blFootAngle = -stride * 0.018;
 
     p.flSx = p.botX + 10; p.flSy = p.botY + 10;
-    p.flCx = stride * 0.5; p.flCy = -20 - Math.max(0, stride * 0.25);
-    p.flEx = stride; p.flEy = -9 - Math.max(0, stride * 0.45);
+    p.flEx = stride; p.flEy = -6 - Math.max(0, stride * 0.45);
+    p.flFootAngle = stride * 0.018;
 
     p.baSx = p.midX - 12; p.baSy = p.midY - 2;
-    p.baCx = -6 - stride * 0.25; p.baCy = -58;
     p.baEx = 6 - stride * 0.45; p.baEy = -60;
 
     p.faSx = p.midX + 12; p.faSy = p.midY - 2;
-    p.faCx = 18 + stride * 0.25; p.faCy = -60;
-    p.faEx = 26 + stride * 0.45; p.faEy = -64;
+    p.faEx = 26 + stride * 0.45; p.faEy = -66;
     return p;
   }
 
@@ -512,7 +549,7 @@ function computePose(fighter, tick) {
         if (posK > 0.15) {
           p.attackEnd = 'foot';
           p.attackEndSize = 11 + posK * 5.5; // Fraco: ~16.5
-          p.attackEndAngle = 0.08;
+          p.attackEndAngle = -Math.PI * 0.42; // Sola pra frente, bico pra cima!
         }
         break;
 
@@ -528,7 +565,7 @@ function computePose(fighter, tick) {
         if (posK > 0.15) {
           p.attackEnd = 'foot';
           p.attackEndSize = 14 + posK * 9.5; // Médio: ~23.5
-          p.attackEndAngle = -0.28;
+          p.attackEndAngle = -Math.PI * 0.58;
         }
         break;
 
@@ -544,7 +581,7 @@ function computePose(fighter, tick) {
         if (posK > 0.12) {
           p.attackEnd = 'foot';
           p.attackEndSize = 16 + posK * 15.0; // Forte: ~31!
-          p.attackEndAngle = -0.78;
+          p.attackEndAngle = -Math.PI * 0.75;
         }
         break;
 
@@ -578,7 +615,7 @@ function computePose(fighter, tick) {
         if (posK > 0.14) {
           p.attackEnd = 'foot';
           p.attackEndSize = isSweep ? (16 + posK * 14.0) : (11 + posK * 6.0);
-          p.attackEndAngle = 0.12;
+          p.attackEndAngle = -Math.PI * 0.35;
         }
         p.blEx = -22; p.blEy = -8;
         break;
@@ -620,7 +657,7 @@ function computePose(fighter, tick) {
         if (posK > 0.14) {
           p.attackEnd = 'foot';
           p.attackEndSize = isHeavyAir ? (16 + posK * 15.0) : (11 + posK * 6.0);
-          p.attackEndAngle = 0.28;
+          p.attackEndAngle = -Math.PI * 0.25;
         }
         p.blEx = -22; p.blEy = -26;
         break;
@@ -1446,21 +1483,39 @@ export class GameRenderer {
       return;
     }
 
-    // === PASSADA 1: SILHUETA EXTERNA ÚNICA (O CONTORNO DO BALÃO) ===
+    // === OSSATURA MÍNIMA DE BRINQUEDO (2 ossinhos por braço/perna + mãos e pés articulados!) ===
+    // Resolve automaticamente cotovelos (dobram pra trás/baixo) e joelhos (dobram pra frente) por IK 2D!
+    solveTwoBone(pose.baSx, pose.baSy, pose.baEx, pose.baEy, 14, 14, 1, 'baCx', 'baCy', pose);
+    solveTwoBone(pose.faSx, pose.faSy, pose.faEx, pose.faEy, 15, 15, 1, 'faCx', 'faCy', pose);
+    solveTwoBone(pose.blSx, pose.blSy, pose.blEx, pose.blEy, 15, 15, -1, 'blCx', 'blCy', pose);
+    solveTwoBone(pose.flSx, pose.flSy, pose.flEx, pose.flEy, 15, 15, -1, 'flCx', 'flCy', pose);
+
+    const faHandSz = pose.attackEnd === 'hand' && pose.attackEndSize > 0 ? pose.attackEndSize : pose.faHandSize;
+    const faHandAng = pose.attackEnd === 'hand' && pose.attackEndSize > 0 ? pose.attackEndAngle : pose.faHandAngle;
+    const flFootSz = pose.attackEnd === 'foot' && pose.attackEndSize > 0 ? pose.attackEndSize : pose.flFootSize;
+    const flFootAng = pose.attackEnd === 'foot' && pose.attackEndSize > 0 ? pose.attackEndAngle : pose.flFootAngle;
+
+    // === PASSADA 1: SILHUETA EXTERNA ÚNICA (O CONTORNO DO BALÃO ENVOLVENDO TODA A OSSATURA!) ===
     ctx.fillStyle = outline;
     ctx.strokeStyle = outline;
 
-    strokeBalloonLimb(ctx, pose.blSx, pose.blSy, pose.blCx, pose.blCy, pose.blEx, pose.blEy, pose.blW + pad * 2);
-    strokeBalloonLimb(ctx, pose.baSx, pose.baSy, pose.baCx, pose.baCy, pose.baEx, pose.baEy, pose.baW + pad * 2);
-    strokeBalloonLimb(ctx, pose.flSx, pose.flSy, pose.flCx, pose.flCy, pose.flEx, pose.flEy, pose.flW + pad * 2);
-    strokeBalloonLimb(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW + pad * 2);
+    // Ossinhos traseiros (ombro->cotovelo->pulso + mão, quadril->joelho->tornozelo + pé)
+    strokeBalloonSegment(ctx, pose.blSx, pose.blSy, pose.blCx, pose.blCy, pose.blW + pad * 2);
+    strokeBalloonSegment(ctx, pose.blCx, pose.blCy, pose.blEx, pose.blEy, pose.blW * 0.9 + pad * 2);
+    fillMorphFoot(ctx, pose.blEx, pose.blEy, pose.blFootAngle, pose.blFootSize, pad);
 
-    // Mão fechada ou Pé morfo na Passada 1 (contorno externo unificado!)
-    if (pose.attackEnd === 'hand' && pose.attackEndSize > 0) {
-      fillMorphHand(ctx, pose.faEx, pose.faEy, pose.attackEndAngle, pose.attackEndSize, pad);
-    } else if (pose.attackEnd === 'foot' && pose.attackEndSize > 0) {
-      fillMorphFoot(ctx, pose.flEx, pose.flEy, pose.attackEndAngle, pose.attackEndSize, pad);
-    }
+    strokeBalloonSegment(ctx, pose.baSx, pose.baSy, pose.baCx, pose.baCy, pose.baW + pad * 2);
+    strokeBalloonSegment(ctx, pose.baCx, pose.baCy, pose.baEx, pose.baEy, pose.baW * 0.9 + pad * 2);
+    fillMorphHand(ctx, pose.baEx, pose.baEy, pose.baHandAngle, pose.baHandSize, pad);
+
+    // Ossinhos dianteiros (perna + pé + braço + mão — crescem no golpe!)
+    strokeBalloonSegment(ctx, pose.flSx, pose.flSy, pose.flCx, pose.flCy, pose.flW + pad * 2);
+    strokeBalloonSegment(ctx, pose.flCx, pose.flCy, pose.flEx, pose.flEy, pose.flW * 0.92 + pad * 2);
+    fillMorphFoot(ctx, pose.flEx, pose.flEy, flFootAng, flFootSz, pad);
+
+    strokeBalloonSegment(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faW + pad * 2);
+    strokeBalloonSegment(ctx, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW * 0.92 + pad * 2);
+    fillMorphHand(ctx, pose.faEx, pose.faEy, faHandAng, faHandSz, pad);
 
     // Feijão gordinho contínuo (bulge negativo = sem pescoço nem cintura marcada!)
     fillBeanBridge(ctx, pose.botX, pose.botY, pose.botR + pad, pose.midX, pose.midY, pose.midR + pad, -0.06);
@@ -1473,15 +1528,23 @@ export class GameRenderer {
     ctx.fill();
 
     // === PASSADA 2: PELE UNIFICADA DO BALÃO (100% ZERO CONTORNOS INTERNOS!) ===
-    // Membros traseiros em sombra suave para profundidade sem risco preto!
+    // Membros traseiros + mãozinha e pézinho de trás em sombra suave
+    ctx.fillStyle = shade;
     ctx.strokeStyle = shade;
-    strokeBalloonLimb(ctx, pose.blSx, pose.blSy, pose.blCx, pose.blCy, pose.blEx, pose.blEy, pose.blW);
-    strokeBalloonLimb(ctx, pose.baSx, pose.baSy, pose.baCx, pose.baCy, pose.baEx, pose.baEy, pose.baW);
+    strokeBalloonSegment(ctx, pose.blSx, pose.blSy, pose.blCx, pose.blCy, pose.blW);
+    strokeBalloonSegment(ctx, pose.blCx, pose.blCy, pose.blEx, pose.blEy, pose.blW * 0.9);
+    fillMorphFoot(ctx, pose.blEx, pose.blEy, pose.blFootAngle, pose.blFootSize, 0);
 
-    // Corpo inteiro de feijão + perna da frente na mesma pele rosa!
+    strokeBalloonSegment(ctx, pose.baSx, pose.baSy, pose.baCx, pose.baCy, pose.baW);
+    strokeBalloonSegment(ctx, pose.baCx, pose.baCy, pose.baEx, pose.baEy, pose.baW * 0.9);
+    fillMorphHand(ctx, pose.baEx, pose.baEy, pose.baHandAngle, pose.baHandSize, 0);
+
+    // Corpo inteiro de feijão + perna/pé dianteiros na mesma pele vermelha!
     ctx.fillStyle = base;
     ctx.strokeStyle = base;
-    strokeBalloonLimb(ctx, pose.flSx, pose.flSy, pose.flCx, pose.flCy, pose.flEx, pose.flEy, pose.flW);
+    strokeBalloonSegment(ctx, pose.flSx, pose.flSy, pose.flCx, pose.flCy, pose.flW);
+    strokeBalloonSegment(ctx, pose.flCx, pose.flCy, pose.flEx, pose.flEy, pose.flW * 0.92);
+    fillMorphFoot(ctx, pose.flEx, pose.flEy, flFootAng, flFootSz, 0);
 
     fillBeanBridge(ctx, pose.botX, pose.botY, pose.botR, pose.midX, pose.midY, pose.midR, -0.06);
     fillBeanBridge(ctx, pose.midX, pose.midY, pose.midR, pose.topX, pose.topY, pose.topR, -0.04);
@@ -1492,8 +1555,7 @@ export class GameRenderer {
     ctx.arc(pose.topX, pose.topY, pose.topR, 0, Math.PI * 2);
     ctx.fill();
 
-    // === PASSADA 3: UMA ÚNICA FAIXA DE SOMBRA CEL-SHADED + 1 BRILHO DE BALÃO ===
-    // Sombra contínua acompanhando a curva traseira inteira do feijão (sem parecer 3 bolinhas!)
+    // === PASSADA 3: VOLUME CEL-SHADED DO FEIJÃO, MÃOS E PÉS (ZERO CONTORNO INTERNO!) ===
     ctx.fillStyle = shade;
     fillBeanBridge(ctx, pose.botX - 6, pose.botY + 1, pose.botR * 0.72, pose.midX - 6, pose.midY, pose.midR * 0.72, -0.04);
     fillBeanBridge(ctx, pose.midX - 6, pose.midY, pose.midR * 0.72, pose.topX - 5, pose.topY + 1, pose.topR * 0.68, -0.02);
@@ -1502,7 +1564,6 @@ export class GameRenderer {
     ctx.arc(pose.topX - 5, pose.topY + 1, pose.topR * 0.68, 0, Math.PI * 2);
     ctx.fill();
 
-    // Núcleo frontal limpo de feijão único recortando a sombra numa meia-lua contínua e lisa!
     ctx.fillStyle = base;
     fillBeanBridge(ctx, pose.botX + 4, pose.botY - 1, pose.botR * 0.80, pose.midX + 4, pose.midY - 1, pose.midR * 0.80, -0.04);
     fillBeanBridge(ctx, pose.midX + 4, pose.midY - 1, pose.midR * 0.80, pose.topX + 4, pose.topY - 1, pose.topR * 0.78, -0.02);
@@ -1511,45 +1572,40 @@ export class GameRenderer {
     ctx.arc(pose.topX + 4, pose.topY - 1, pose.topR * 0.78, 0, Math.PI * 2);
     ctx.fill();
 
-    // Braço da frente fundido liso por cima + Mão ou Pé morfo escalável (F / M / Forte, ZERO traços internos!)
+    // Braço dianteiro articulado + mãozinha/mãozona fundidos por cima
+    ctx.fillStyle = base;
     ctx.strokeStyle = base;
-    strokeBalloonLimb(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW);
+    strokeBalloonSegment(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faW);
+    strokeBalloonSegment(ctx, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW * 0.92);
+    fillMorphHand(ctx, pose.faEx, pose.faEy, faHandAng, faHandSz, 0);
 
-    if (pose.attackEnd === 'hand' && pose.attackEndSize > 0) {
-      const s = pose.attackEndSize;
-      ctx.fillStyle = base;
-      fillMorphHand(ctx, pose.faEx, pose.faEy, pose.attackEndAngle, s, 0);
-      // Volume cel-shaded na mão (sombra inferior + brilho nos nós, ZERO contorno preto interno!)
-      ctx.save();
-      ctx.translate(pose.faEx, pose.faEy);
-      ctx.rotate(pose.attackEndAngle);
-      ctx.fillStyle = shade;
-      ctx.beginPath();
-      ctx.ellipse(-s * 0.05, s * 0.34, s * 0.56, s * 0.24, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = light;
-      ctx.beginPath();
-      ctx.ellipse(s * 0.22, -s * 0.34, s * 0.42, s * 0.18, -0.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    } else if (pose.attackEnd === 'foot' && pose.attackEndSize > 0) {
-      const s = pose.attackEndSize;
-      ctx.fillStyle = base;
-      fillMorphFoot(ctx, pose.flEx, pose.flEy, pose.attackEndAngle, s, 0);
-      // Volume cel-shaded no pé (sola sombreada + brilho no peito do pé, ZERO contorno preto interno!)
-      ctx.save();
-      ctx.translate(pose.flEx, pose.flEy);
-      ctx.rotate(pose.attackEndAngle);
-      ctx.fillStyle = shade;
-      ctx.beginPath();
-      ctx.ellipse(s * 0.36, -s * 0.10, s * 0.22, s * 0.68, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = light;
-      ctx.beginPath();
-      ctx.ellipse(-s * 0.12, -s * 0.55, s * 0.30, s * 0.22, -0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    // Volume na mão dianteira (sombra inferior + brilho nos nós)
+    ctx.save();
+    ctx.translate(pose.faEx, pose.faEy);
+    ctx.rotate(faHandAng);
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.ellipse(-faHandSz * 0.04, faHandSz * 0.34, faHandSz * 0.52, faHandSz * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.ellipse(faHandSz * 0.20, -faHandSz * 0.30, faHandSz * 0.38, faHandSz * 0.16, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Volume no pé dianteiro (sola sombreada + brilho no peito do pé)
+    ctx.save();
+    ctx.translate(pose.flEx, pose.flEy);
+    ctx.rotate(flFootAng);
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.ellipse(flFootSz * 0.08, flFootSz * 0.22, flFootSz * 0.66, flFootSz * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.ellipse(flFootSz * 0.26, -flFootSz * 0.22, flFootSz * 0.34, flFootSz * 0.15, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     // 1 brilho suave de látex/balão no topo do feijão
     ctx.fillStyle = light;
