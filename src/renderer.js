@@ -142,6 +142,63 @@ function strokeBalloonLimb(ctx, x1, y1, cx, cy, x2, y2, width) {
   ctx.stroke();
 }
 
+/**
+ * Desenha uma MÃO / PUNHO FECHADO morfo no estilo balão (usada na Passada 1 com pad e na Passada 2 sem pad!).
+ * Cresce proporcionalmente à potência do soco (Fraco -> Médio -> Forte gigante!) sem contornos internos!
+ */
+function fillMorphHand(ctx, x, y, angle, size, pad) {
+  const s = size;
+  const p = pad || 0;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // Palma/punho fechado parrudo
+  drawRoundedRect(ctx, -s * 0.62 - p, -s * 0.68 - p, s * 1.48 + p * 2, s * 1.36 + p * 2, s * 0.56 + p);
+  ctx.fill();
+
+  // Polegarzinho dobrado em cima marcando a silhueta clara de mão fechada!
+  ctx.beginPath();
+  ctx.ellipse(s * 0.06, -s * 0.66, s * 0.44 + p, s * 0.30 + p, -0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Nós frontais dos dedos (dão volume e leitura imediata de punho!)
+  ctx.beginPath();
+  ctx.ellipse(s * 0.72, -s * 0.24, s * 0.28 + p, s * 0.34 + p, 0, 0, Math.PI * 2);
+  ctx.ellipse(s * 0.72, s * 0.22, s * 0.26 + p, s * 0.32 + p, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Desenha um PÉ MORFO (calcanhar + arco + ponta dos dedos + sola) no estilo balão!
+ * Cresce proporcionalmente à potência do chute (Fraco -> Médio -> Forte gigante!) sem contornos internos!
+ */
+function fillMorphFoot(ctx, x, y, angle, size, pad) {
+  const s = size;
+  const p = pad || 0;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // Calcanhar arredondado na base traseira
+  ctx.beginPath();
+  ctx.arc(-s * 0.32, s * 0.36, s * 0.48 + p, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sola firme e corpo do pé apontando na direção do chute (dedões para cima/frente!)
+  drawRoundedRect(ctx, -s * 0.52 - p, -s * 0.96 - p, s * 1.12 + p * 2, s * 1.62 + p * 2, s * 0.46 + p);
+  ctx.fill();
+
+  // Ponta gordinha dos dedos (bico do pé bem reconhecível na silhueta!)
+  ctx.beginPath();
+  ctx.ellipse(s * 0.14, -s * 0.88, s * 0.56 + p, s * 0.44 + p, 0.12, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
 // =========================================================
 // OBJETO DE POSE ÚNICO (ZERO-GC) — FALL GUY AUTORAL NO BALÃO
 // 3 pontos internos bem sobrepostos formam um feijão gordinho único que dobra em C/S!
@@ -162,13 +219,14 @@ const POSE = {
   flSx: 12,  flSy: -30, flCx: 15,  flCy: -18, flEx: 17,  flEy: -9,
 
   faW: 17, baW: 15, flW: 19, blW: 17,
-  fistR: 0, // Engrossa a ponta da mão/pé no extremo elástico!
+  // Extremidade morfa ativa: mão ou pé que cresce com a potência (Fraco / Médio / Forte)!
+  attackEnd: 'none', // 'none' | 'hand' | 'foot'
+  attackEndSize: 0,
+  attackEndAngle: 0,
 
-  hasSmear: false,
-  smearX1: 0, smearY1: 0, smearX2: 0, smearY2: 0, smearColor: '#ffffff',
   isJumpBall: false,
   ballAngle: 0,
-  opticMorph: 0, // 0 = normal, 0..1 = virando canhão Optic Blast, -1..0 = voltando metamórfico!
+  opticMorph: 0, // 0 = normal, 0..1 = virando canhão Rage, -1..0 = voltando metamórfico!
   face: 'normal' // 'normal' | 'blink' | 'focus' | 'effort' | 'wide' | 'hurt' | 'relief'
 };
 
@@ -217,9 +275,10 @@ function computePose(fighter, tick) {
   p.blSx = p.botX - 12; p.blSy = p.botY + 11; p.blCx = -15; p.blCy = -18; p.blEx = -16; p.blEy = -9;
   p.flSx = p.botX + 12; p.flSy = p.botY + 11; p.flCx = 16;  p.flCy = -18; p.flEx = 17;  p.flEy = -9;
   p.faW = 17; p.baW = 15; p.flW = 19; p.blW = 17;
-  p.fistR = 0;
+  p.attackEnd = 'none';
+  p.attackEndSize = 0;
+  p.attackEndAngle = 0;
 
-  p.hasSmear = false;
   p.isJumpBall = false;
   p.ballAngle = 0;
   p.opticMorph = 0;
@@ -390,109 +449,143 @@ function computePose(fighter, tick) {
 
     switch (m.pose) {
       case 'punchLight':
+        // Soco FRACO: mãozinha morfa compacta (size ~15)
         p.botX = -1 + k * 4;
-        p.midX = 3 + k * 10; p.midY = -69 - posK * 2;
-        p.topX = 6 + k * 13; p.topY = -96 - posK * 2;
+        p.midX = 3 + k * 9;  p.midY = -69 - posK * 2;
+        p.topX = 6 + k * 12; p.topY = -96 - posK * 2;
         p.faSx = p.midX + 12; p.faSy = p.midY - 6;
-        p.faCx = p.midX + 16 + k * 28; p.faCy = -82;
-        p.faEx = 24 + k * 66; p.faEy = -84;
-        p.faW = isActive ? 15 : 17; // Afina o braço esticando como borracha!
-        p.fistR = isActive ? 14 : 0; // Punho gordinho na ponta do esticão!
+        p.faCx = p.midX + 16 + k * 24; p.faCy = -82;
+        p.faEx = 26 + k * 54; p.faEy = -84;
+        p.faW = 16;
+        if (posK > 0.15) {
+          p.attackEnd = 'hand';
+          p.attackEndSize = 11 + posK * 5.5; // Fraco: ~16.5
+          p.attackEndAngle = 0;
+        }
         p.baEx = -6 - posK * 12; p.baEy = -62;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 36; p.smearY1 = -84; p.smearX2 = 94; p.smearY2 = -84; p.smearColor = '#ffffff'; }
         break;
 
       case 'punchMedium':
+        // Soco MÉDIO: mão morfa visivelmente maior (size ~23)
         p.botX = -1 + k * 6;
-        p.midX = 4 + k * 15; p.midY = -69 - posK * 3;
-        p.topX = 7 + k * 18; p.topY = -96;
+        p.midX = 4 + k * 14; p.midY = -69 - posK * 3;
+        p.topX = 7 + k * 17; p.topY = -96;
         p.faSx = p.midX + 12; p.faSy = p.midY - 6;
-        p.faCx = p.midX + 18 + k * 34; p.faCy = -86;
-        p.faEx = 24 + k * 76; p.faEy = -90;
-        p.faW = isActive ? 15 : 17;
-        p.fistR = isActive ? 16 : 0;
+        p.faCx = p.midX + 18 + k * 28; p.faCy = -86;
+        p.faEx = 26 + k * 60; p.faEy = -90;
+        p.faW = 18;
+        if (posK > 0.15) {
+          p.attackEnd = 'hand';
+          p.attackEndSize = 14 + posK * 9.5; // Médio: ~23.5
+          p.attackEndAngle = -0.10;
+        }
         p.baEx = -14 - posK * 14; p.baEy = -64;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 32; p.smearY1 = -76; p.smearX2 = 104; p.smearY2 = -94; p.smearColor = '#28e7ff'; }
         break;
 
       case 'punchHeavy':
+        // Soco FORTE: MÃOZONA / PUNHO GIGANTE (size ~32) sem nenhum traço colorido por cima!
         p.botX = k * 7; p.botY = -41 + (isStartup ? 5 : 0);
-        p.midX = k * 20; p.midY = -68 + (isStartup ? 7 : -3);
-        p.topX = k * 24; p.topY = -94 + (isStartup ? 8 : -3);
+        p.midX = k * 18; p.midY = -68 + (isStartup ? 7 : -3);
+        p.topX = k * 22; p.topY = -94 + (isStartup ? 8 : -3);
         p.faSx = p.midX + 12; p.faSy = p.midY - 6;
-        p.faCx = p.midX + 18 + k * 42; p.faCy = -82;
-        p.faEx = 22 + k * 86; p.faEy = -84;
-        p.faW = isActive ? 16 : 18;
-        p.fistR = isActive ? 19 : 0;
+        p.faCx = p.midX + 18 + k * 34; p.faCy = -82;
+        p.faEx = 24 + k * 68; p.faEy = -84;
+        p.faW = 20;
+        if (posK > 0.12) {
+          p.attackEnd = 'hand';
+          p.attackEndSize = 17 + posK * 15.0; // Forte: ~32!
+          p.attackEndAngle = 0;
+        }
         p.baSx = p.midX - 10; p.baSy = p.midY - 4;
         p.baEx = -18 - posK * 16; p.baEy = -66;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 30; p.smearY1 = -84; p.smearX2 = 114; p.smearY2 = -84; p.smearColor = '#ffe14d'; }
         break;
 
       case 'kickLight':
+        // Chute FRACO: pézinho morfo compacto (size ~15)
         p.botX = -1 + k * 4;
         p.midX = -2 - k * 9; p.midY = -69;
         p.topX = -4 - k * 13; p.topY = -96;
         p.flSx = p.botX + 10; p.flSy = p.botY + 8;
-        p.flCx = 14 + k * 32; p.flCy = -26;
-        p.flEx = 20 + k * 70; p.flEy = -26;
-        p.flW = isActive ? 17 : 19;
-        p.fistR = isActive ? 14 : 0;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 28; p.smearY1 = -26; p.smearX2 = 96; p.smearY2 = -26; p.smearColor = '#66f7b4'; }
+        p.flCx = 14 + k * 26; p.flCy = -26;
+        p.flEx = 22 + k * 56; p.flEy = -26;
+        p.flW = 17;
+        if (posK > 0.15) {
+          p.attackEnd = 'foot';
+          p.attackEndSize = 11 + posK * 5.5; // Fraco: ~16.5
+          p.attackEndAngle = 0.08;
+        }
         break;
 
       case 'kickMedium':
+        // Chute MÉDIO: pé morfo maior (size ~23)
         p.botX = 2 + k * 7;
         p.midX = -4 - k * 12; p.midY = -69;
         p.topX = -8 - k * 16; p.topY = -96;
         p.flSx = p.botX + 10; p.flSy = p.botY + 4;
-        p.flCx = 16 + k * 36; p.flCy = -48;
-        p.flEx = 22 + k * 78; p.flEy = -60;
-        p.flW = isActive ? 17 : 19;
-        p.fistR = isActive ? 15 : 0;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 28; p.smearY1 = -44; p.smearX2 = 104; p.smearY2 = -64; p.smearColor = '#28e7ff'; }
+        p.flCx = 16 + k * 30; p.flCy = -46;
+        p.flEx = 24 + k * 62; p.flEy = -58;
+        p.flW = 19;
+        if (posK > 0.15) {
+          p.attackEnd = 'foot';
+          p.attackEndSize = 14 + posK * 9.5; // Médio: ~23.5
+          p.attackEndAngle = -0.28;
+        }
         break;
 
       case 'kickHeavy':
+        // Chute FORTE / Lançador: PEZÃO GIGANTE pra cima (size ~31)!
         p.botX = 4 + k * 9; p.botY = -41 - posK * 8 + (isStartup ? 7 : 0);
         p.midX = -5 - k * 14; p.midY = -69 - posK * 7 + (isStartup ? 8 : 0);
         p.topX = -12 - k * 18; p.topY = -95 - posK * 5 + (isStartup ? 10 : 0);
         p.flSx = p.botX + 10; p.flSy = p.botY;
-        p.flCx = 18 + k * 38; p.flCy = -62 - posK * 22;
-        p.flEx = 24 + k * 78; p.flEy = -28 - posK * 86;
-        p.flW = isActive ? 18 : 19;
-        p.fistR = isActive ? 17 : 0;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 26; p.smearY1 = -34; p.smearX2 = 106; p.smearY2 = -116; p.smearColor = '#ff8c38'; }
+        p.flCx = 18 + k * 32; p.flCy = -60 - posK * 20;
+        p.flEx = 24 + k * 62; p.flEy = -28 - posK * 78;
+        p.flW = 21;
+        if (posK > 0.12) {
+          p.attackEnd = 'foot';
+          p.attackEndSize = 16 + posK * 15.0; // Forte: ~31!
+          p.attackEndAngle = -0.78;
+        }
         break;
 
       case 'crouchPunch':
+        // Jab Baixo FRACO: mãozinha compacta
         p.botX = -3; p.botY = -30; p.botR = 32;
-        p.midX = 5 + k * 12; p.midY = -50; p.midR = 31;
-        p.topX = 10 + k * 12; p.topY = -72; p.topR = 26;
+        p.midX = 5 + k * 10; p.midY = -50; p.midR = 31;
+        p.topX = 10 + k * 11; p.topY = -72; p.topR = 26;
         p.faSx = p.midX + 10; p.faSy = p.midY - 2;
-        p.faCx = 20 + k * 30; p.faCy = -52;
-        p.faEx = 22 + k * 66; p.faEy = -52;
-        p.faW = isActive ? 15 : 17;
-        p.fistR = isActive ? 14 : 0;
+        p.faCx = 20 + k * 24; p.faCy = -52;
+        p.faEx = 24 + k * 54; p.faEy = -52;
+        p.faW = 16;
+        if (posK > 0.15) {
+          p.attackEnd = 'hand';
+          p.attackEndSize = 11 + posK * 5.5;
+          p.attackEndAngle = 0;
+        }
         p.blEx = -20; p.blEy = -8; p.flEx = 20; p.flEy = -8;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 32; p.smearY1 = -52; p.smearX2 = 92; p.smearY2 = -52; p.smearColor = '#ffffff'; }
         break;
 
       case 'crouchKick':
-      case 'sweep':
+      case 'sweep': {
+        const isSweep = m.pose === 'sweep';
         p.botX = -2 + k * 8; p.botY = -28; p.botR = 30;
         p.midX = -8 - k * 14; p.midY = -48; p.midR = 29;
         p.topX = -14 - k * 18; p.topY = -70; p.topR = 25;
         p.flSx = p.botX + 10; p.flSy = -18;
-        p.flCx = 20 + k * 40; p.flCy = -14;
-        p.flEx = 24 + k * 82; p.flEy = -12;
-        p.flW = isActive ? 17 : 19;
-        p.fistR = isActive ? 16 : 0;
+        p.flCx = 20 + k * 32; p.flCy = -14;
+        p.flEx = 24 + k * (isSweep ? 66 : 56); p.flEy = -14;
+        p.flW = isSweep ? 20 : 17;
+        if (posK > 0.14) {
+          p.attackEnd = 'foot';
+          p.attackEndSize = isSweep ? (16 + posK * 14.0) : (11 + posK * 6.0);
+          p.attackEndAngle = 0.12;
+        }
         p.blEx = -22; p.blEy = -8;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 34; p.smearY1 = -14; p.smearX2 = 112; p.smearY2 = -14; p.smearColor = '#ffe14d'; }
         break;
+      }
 
       case 'uppercut':
+        // Gancho Celeste (LAUNCHER): MÃOZONA GIGANTE socando pro céu!
         if (isStartup) {
           p.botX = 2; p.botY = -30; p.botR = 32;
           p.midX = 8; p.midY = -48; p.midR = 31;
@@ -503,27 +596,35 @@ function computePose(fighter, tick) {
           p.midX = 9; p.midY = -82 - posK * 24; p.midR = 28;
           p.topX = 8; p.topY = -114 - posK * 22; p.topR = 25;
           p.faSx = 14; p.faSy = p.midY - 6;
-          p.faCx = 32 + posK * 14; p.faCy = p.midY - 36 * posK;
-          p.faEx = 34 + posK * 22; p.faEy = -84 - posK * 78;
-          p.faW = isActive ? 17 : 18;
-          p.fistR = isActive ? 18 : 0;
+          p.faCx = 30 + posK * 12; p.faCy = p.midY - 30 * posK;
+          p.faEx = 34 + posK * 18; p.faEy = -84 - posK * 68;
+          p.faW = 20;
+          if (posK > 0.12) {
+            p.attackEnd = 'hand';
+            p.attackEndSize = 17 + posK * 15.0; // Forte gigante!
+            p.attackEndAngle = -Math.PI * 0.44;
+          }
           p.baEx = -18; p.baEy = -58 - posK * 14;
         }
-        if (isActive) { p.hasSmear = true; p.smearX1 = 40; p.smearY1 = -44; p.smearX2 = 58; p.smearY2 = -160; p.smearColor = '#ff5c9b'; }
         break;
 
-      case 'airKick':
+      case 'airKick': {
+        const isHeavyAir = m.damage >= 75;
         p.botX = 0; p.botY = -46; p.botR = 28;
         p.midX = -8 - k * 7; p.midY = -70; p.midR = 29;
         p.topX = -12 - k * 9; p.topY = -95; p.topR = 25;
         p.flSx = p.botX + 10; p.flSy = p.botY + 6;
-        p.flCx = 16 + k * 34; p.flCy = -28;
-        p.flEx = 24 + k * 68; p.flEy = -16;
-        p.flW = isActive ? 17 : 19;
-        p.fistR = isActive ? 16 : 0;
+        p.flCx = 16 + k * 28; p.flCy = -28;
+        p.flEx = 24 + k * (isHeavyAir ? 58 : 50); p.flEy = -18;
+        p.flW = isHeavyAir ? 20 : 17;
+        if (posK > 0.14) {
+          p.attackEnd = 'foot';
+          p.attackEndSize = isHeavyAir ? (16 + posK * 15.0) : (11 + posK * 6.0);
+          p.attackEndAngle = 0.28;
+        }
         p.blEx = -22; p.blEy = -26;
-        if (isActive) { p.hasSmear = true; p.smearX1 = 26; p.smearY1 = -34; p.smearX2 = 96; p.smearY2 = -14; p.smearColor = '#ffe14d'; }
         break;
+      }
 
       case 'hadouken':
         p.face = 'effort';
@@ -1354,14 +1455,11 @@ export class GameRenderer {
     strokeBalloonLimb(ctx, pose.flSx, pose.flSy, pose.flCx, pose.flCy, pose.flEx, pose.flEy, pose.flW + pad * 2);
     strokeBalloonLimb(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW + pad * 2);
 
-    // Punho/pé elástico engrossado no extremo do golpe!
-    if (pose.fistR > 0) {
-      const isKick = pose.flEx > 48 || pose.flEy < -48;
-      const fx = isKick ? pose.flEx : pose.faEx;
-      const fy = isKick ? pose.flEy : pose.faEy;
-      ctx.beginPath();
-      ctx.arc(fx, fy, pose.fistR + pad, 0, Math.PI * 2);
-      ctx.fill();
+    // Mão fechada ou Pé morfo na Passada 1 (contorno externo unificado!)
+    if (pose.attackEnd === 'hand' && pose.attackEndSize > 0) {
+      fillMorphHand(ctx, pose.faEx, pose.faEy, pose.attackEndAngle, pose.attackEndSize, pad);
+    } else if (pose.attackEnd === 'foot' && pose.attackEndSize > 0) {
+      fillMorphFoot(ctx, pose.flEx, pose.flEy, pose.attackEndAngle, pose.attackEndSize, pad);
     }
 
     // Feijão gordinho contínuo (bulge negativo = sem pescoço nem cintura marcada!)
@@ -1413,21 +1511,44 @@ export class GameRenderer {
     ctx.arc(pose.topX + 4, pose.topY - 1, pose.topR * 0.78, 0, Math.PI * 2);
     ctx.fill();
 
-    // Braço da frente fundido liso por cima (e punho/pé elástico se ativo)
+    // Braço da frente fundido liso por cima + Mão ou Pé morfo escalável (F / M / Forte, ZERO traços internos!)
     ctx.strokeStyle = base;
     strokeBalloonLimb(ctx, pose.faSx, pose.faSy, pose.faCx, pose.faCy, pose.faEx, pose.faEy, pose.faW);
-    if (pose.fistR > 0) {
-      const isKick = pose.flEx > 48 || pose.flEy < -48;
-      const fx = isKick ? pose.flEx : pose.faEx;
-      const fy = isKick ? pose.flEy : pose.faEy;
+
+    if (pose.attackEnd === 'hand' && pose.attackEndSize > 0) {
+      const s = pose.attackEndSize;
       ctx.fillStyle = base;
+      fillMorphHand(ctx, pose.faEx, pose.faEy, pose.attackEndAngle, s, 0);
+      // Volume cel-shaded na mão (sombra inferior + brilho nos nós, ZERO contorno preto interno!)
+      ctx.save();
+      ctx.translate(pose.faEx, pose.faEy);
+      ctx.rotate(pose.attackEndAngle);
+      ctx.fillStyle = shade;
       ctx.beginPath();
-      ctx.arc(fx, fy, pose.fistR, 0, Math.PI * 2);
+      ctx.ellipse(-s * 0.05, s * 0.34, s * 0.56, s * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = light;
       ctx.beginPath();
-      ctx.ellipse(fx - 2, fy - pose.fistR * 0.35, pose.fistR * 0.42, pose.fistR * 0.22, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(s * 0.22, -s * 0.34, s * 0.42, s * 0.18, -0.15, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    } else if (pose.attackEnd === 'foot' && pose.attackEndSize > 0) {
+      const s = pose.attackEndSize;
+      ctx.fillStyle = base;
+      fillMorphFoot(ctx, pose.flEx, pose.flEy, pose.attackEndAngle, s, 0);
+      // Volume cel-shaded no pé (sola sombreada + brilho no peito do pé, ZERO contorno preto interno!)
+      ctx.save();
+      ctx.translate(pose.flEx, pose.flEy);
+      ctx.rotate(pose.attackEndAngle);
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.ellipse(s * 0.36, -s * 0.10, s * 0.22, s * 0.68, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = light;
+      ctx.beginPath();
+      ctx.ellipse(-s * 0.12, -s * 0.55, s * 0.30, s * 0.22, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // 1 brilho suave de látex/balão no topo do feijão
@@ -1545,19 +1666,6 @@ export class GameRenderer {
       ctx.restore();
 
       drawCapsuleLimb(ctx, pose.faSx, pose.faSy, pose.faEx, pose.faEy, 17, base, outline);
-    }
-
-    if (pose.hasSmear) {
-      ctx.strokeStyle = pose.smearColor;
-      ctx.lineWidth = 14;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(pose.smearX1, pose.smearY1);
-      ctx.lineTo(pose.smearX2, pose.smearY2);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.lineWidth = 6;
-      ctx.stroke();
     }
 
     // Escudo Cristalino AFK Journey + Supercell (ZERO contorno preto interno — pura luz em facetas!)
@@ -1813,11 +1921,17 @@ export class GameRenderer {
       ctx.fill();
     }
 
+    const prof = state.hero.profile || {
+      rageReady: '★ RAGE AGAINST PRONTO!',
+      rageBanner: 'RAGE AGAINST IT ALL!!',
+      rageFinish: 'MEGA RAGE FINISH!!'
+    };
+
     ctx.fillStyle = isFull ? PALETTE.goldLight : '#e6dcc8';
     ctx.font = `900 ${Math.max(9, Math.round(superH * 0.90))}px system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(isFull ? '★ OPTIC BLAST PRONTO!' : `SUPER ${Math.floor(state.hero.superMeter)}%`, padX + 2, superY + superH + 4);
+    ctx.fillText(isFull ? prof.rageReady : `SUPER ${Math.floor(state.hero.superMeter)}%`, padX + 2, superY + superH + 4);
 
     if (state.combo.displayTimer > 0 && state.combo.hits > 0) {
       const pop = Math.min(1, state.combo.popScale);
@@ -1857,7 +1971,7 @@ export class GameRenderer {
     // Banner Monumental AFK Journey + Supercell (ZERO stroke interno, friso dourado + estrelas!)
     if (state.superBannerTimer > 0 || state.hyperFinishTimer > 0) {
       const isFinish = state.hyperFinishTimer > 0;
-      const text = isFinish ? 'MEGA OPTIC FINISH!!' : 'MEGA OPTIC BLAST!!';
+      const text = isFinish ? prof.rageFinish : prof.rageBanner;
       ctx.save();
       ctx.translate(cw * 0.5, ch * 0.29);
       ctx.rotate(-0.032);

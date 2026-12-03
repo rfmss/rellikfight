@@ -1,6 +1,6 @@
 // Rellik Fight v0.2 — Motor 60Hz Zero-GC (Object Pooling, Visibility Pause, Air Rave MvC2, Hyper Drama e Editor de HUD)
 
-import { DUMMY_MODES, PALETTE, STAGE, STEP } from './constants.js';
+import { CHARACTERS, DUMMY_MODES, PALETTE, STAGE, STEP } from './constants.js';
 import { SoundFX } from './audio.js';
 import { InputController } from './input.js';
 import { HudEditor } from './hud-editor.js';
@@ -28,8 +28,10 @@ const btnDismissPortrait = document.getElementById('btn-dismiss-portrait');
 const sound = new SoundFX();
 const renderer = new GameRenderer(canvas);
 
-const hero = new Fighter({ id: 'hero', name: 'TRAL', x: 280, facing: 1, isDummy: false });
-const dummy = new Fighter({ id: 'dummy', name: 'BIRO', x: 560, facing: -1, isDummy: true });
+const hero = new Fighter({ id: 'hero', name: CHARACTERS.TRAL.name, x: 280, facing: 1, isDummy: false });
+hero.profile = CHARACTERS.TRAL;
+const dummy = new Fighter({ id: 'dummy', name: CHARACTERS.BIRO.name, x: 560, facing: -1, isDummy: true });
+dummy.profile = CHARACTERS.BIRO;
 
 // =========================================================
 // OBJECT POOLS PRÉ-ALOCADOS (CARREGA TUDO E REUTILIZA!)
@@ -202,14 +204,14 @@ function triggerTableShake(strength = 0.85, frames = 16) {
 }
 
 function getComboTitle(hits, moveTag) {
-  if (hits >= 48) return 'MEGA OPTIC FINISH!!';
-  if (hits >= 30) return 'OPTIC OVERDRIVE!!';
-  if (hits >= 18) return 'BEAM ANNIHILATION!!';
-  if (moveTag && moveTag.includes('!')) return moveTag;
-  if (hits >= 10) return 'UNCANNY RELLIK!!';
-  if (hits >= 7) return 'HYPER MARVELOUS!!';
-  if (hits >= 5) return 'AMAZING COMBO!';
-  if (hits >= 3) return 'SUPER CHAIN!';
+  const prof = hero.profile || CHARACTERS.TRAL;
+  if (hits >= 48) return prof.rageFinish;
+  if (hits >= 30) return prof.rageBanner;
+  if (hits >= 18) return 'MEGA RAGE!!';
+  if (hits >= 10) return 'OVERDRIVE RAGE!!';
+  if (hits >= 7) return 'SUPER RAGE!!';
+  if (hits >= 5) return 'PURE RAGE!';
+  if (hits >= 3) return 'RAGE CHAIN!';
   if (hits === 2) return 'DOUBLE HIT!';
   return moveTag || '';
 }
@@ -507,7 +509,7 @@ function stepSimulation() {
             },
             dummy.x - beamState.facing * 10,
             Math.max(dBox.y + 18, Math.min(dBox.y + dBox.h - 18, beamState.y + (Math.random() - 0.5) * 44)),
-            isFinalHit ? 'MEGA OPTIC FINISH!!' : 'MEGA OPTIC BLAST!!'
+            isFinalHit ? hero.profile.rageFinish : hero.profile.rageBanner
           );
 
           if (isFinalHit) {
@@ -564,7 +566,7 @@ function stepSimulation() {
         },
         p.x,
         p.y,
-        isLastHyperHit ? 'HYPER FINISH!!' : p.isSuper ? 'HYPER COMBO!' : 'HADOUKEN!'
+        isLastHyperHit ? hero.profile.rageFinish : p.isSuper ? 'MEGA RAGE!' : hero.profile.specialTag
       );
 
       if (isLastHyperHit) {

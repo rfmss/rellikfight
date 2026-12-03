@@ -1,4 +1,4 @@
-# Rellik Fight — Bíblia Viva do Projeto (v0.6)
+# Rellik Fight — Bíblia Viva do Projeto (v0.8)
 
 ## 1. Visão Geral e Engenharia Zero-GC (Anti-Crash Mobile)
 - **Nome:** **Rellik Fight** (`https://rafa.pro.br/rellikfight/`).
@@ -8,10 +8,12 @@
 - **Cenário "Barzinho de Esquina" (`assets/stage-barzinho.webp`, 71 KB) + Camada Acetato (`139 KB` no total):**
   - Torcida esquerda (seleção verde/amarela) e direita (vermelha com estrela branca) e **cachorro caramelo brasileiro** no estilo Fiona Staples (*Saga*), firmes no chão sem pular nas colisões (apenas respiração e 1 braço/rabo articulado).
   - **Mesa de Bar (`assets/bar-table.webp`, 16 KB)** com garrafa de cerveja 600ml, dois copos americanos e pratinho de bolinhos de feijoada — **chacoalha, trepida e espirra espuma** a cada golpe pesado, *Ground Slam* e *Optic Blast*!
-- **Hero Rosa — Fall Guy Autoral no Estilo Balão:**
-  - Corpo de feijão gordinho contínuo sem linhas pretas internas colidindo, bracinhos e perninhas curtos que esticam como borracha na hora de bater/chutar e **rostinho autoral simpático** (sobrancelhas móveis, bochechinhas, expressão de esforço na luta e **olhos arregalados no talo** no Especial!).
-- **Especial `★ HYPER` — MEGA OPTIC BLAST (estilo Ciclope MvC2) — 48 HITS:**
-  - O boneco arregala os olhos, transforma-se metamorficamente no canhão do feixe gigante (+1s de duração), entrega **48 hits** contínuos com *HYPER FINISH* explosivo e volta elástico ao formato normal.
+- **Elenco & Sistema de Templates `RAGE` (100% autoral, zero plágio):**
+  - **TRAL** (lutador padrão vermelho no balão): Especial **`RAGE AGAINST IT ALL!!`** → **`MEGA RAGE FINISH!!`** (48 hits + sucção + metamorfose).
+  - **BIRO** (oponente de treino cinza-ardósia).
+  - **BIBI** *(planejada para o elenco — lutadora de burca)*: Especial **`RAGE AGAINST MEN!!`** → **`MEGA RAGE FINISH!!`**.
+- **Hero TRAL — Fall Guy Autoral no Estilo Balão (estética AFK Journey + Supercell, stroke só por fora):**
+  - Corpo de feijão gordinho contínuo sem linhas pretas internas colidindo, rostinho autoral simpático (olhos arregalados no RAGE!), **mão fechada morfa** e **pé morfo** que **crescem conforme a potência (Fraco → Médio → Forte gigante!)**, sem traços coloridos de smear por cima dos golpes.
 - **Áudio Real de Luta CC0 (`assets/sfx/`, 31 `.ogg` Mono 44.1 kHz, ~216 KB):**
   - Socos e pancadas reais (`37 hits/punches` by Independent.nu — OpenGameArt CC0), cortes marciais (`Swishes Sound Pack` & `Battle Sound Effects` CC0), raio contínuo do *Optic Blast* (`Laser Beam` CC0), explosões e efeitos (`50 CC0 Sci-Fi/Retro SFX`) + passos/UI Kenney CC0.
 - **Motor `AudioManager` Zero-GC (`src/audio.js`):**

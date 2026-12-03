@@ -32,6 +32,28 @@ export const DUMMY_MODES = [
   { id: 'AGACHADO', label: 'AGACHADO' }
 ];
 
+// Perfis / Templates de RAGE por personagem (expansível para o roster: TRAL, BIBI, etc.)
+export const CHARACTERS = {
+  TRAL: {
+    id: 'TRAL',
+    name: 'TRAL',
+    rageReady: '★ RAGE AGAINST PRONTO!',
+    rageBanner: 'RAGE AGAINST IT ALL!!',
+    rageFinish: 'MEGA RAGE FINISH!!',
+    specialTag: 'RAGE SHOT!'
+  },
+  BIRO: {
+    id: 'BIRO',
+    name: 'BIRO',
+    rageReady: '★ RAGE PRONTO!',
+    rageBanner: 'RAGE!!',
+    rageFinish: 'MEGA RAGE FINISH!!',
+    specialTag: 'RAGE SHOT!'
+  }
+  // Próximo personagem planejado (docs/BIBLIA.md):
+  // BIBI: { id: 'BIBI', name: 'BIBI', rageReady: '★ RAGE AGAINST PRONTO!', rageBanner: 'RAGE AGAINST MEN!!', rageFinish: 'MEGA RAGE FINISH!!' }
+};
+
 // Paleta 100% chapada (zero gradientes no canvas e na UI!)
 export const PALETTE = {
   skyBand1: '#0c4d66',
@@ -423,11 +445,11 @@ export const MOVES = {
     cancelInto: ['AIR_SP', 'SUPER']
   },
 
-  // === ESPECIAIS (HADOUKEN NO CHÃO E NO AR) ===
+  // === ESPECIAIS (RAGE BALL NO CHÃO E NO AR) ===
   SP: {
     id: 'SP',
-    name: 'Rellik Hadouken',
-    tag: 'HADOUKEN!',
+    name: 'Rage Ball',
+    tag: 'RAGE SHOT!',
     startup: 9,
     active: 5,
     recovery: 15,
@@ -461,8 +483,8 @@ export const MOVES = {
   },
   AIR_SP: {
     id: 'AIR_SP',
-    name: 'Air Hadouken',
-    tag: 'AIR SPECIAL!',
+    name: 'Air Rage Ball',
+    tag: 'AIR RAGE!',
     startup: 7,
     active: 5,
     recovery: 12,
@@ -496,11 +518,11 @@ export const MOVES = {
     cancelInto: ['SUPER']
   },
 
-  // === HYPER COMBO / SUPER: MEGA OPTIC BLAST (CICLOPE MvC2 — 48 HITS + METAMORFOSE!) ===
+  // === ESPECIAL RAGE: RAGE AGAINST IT ALL!! (48 HITS + METAMORFOSE!) ===
   SUPER: {
     id: 'SUPER',
-    name: 'MEGA OPTIC BLAST',
-    tag: 'MEGA OPTIC BLAST!!',
+    name: 'RAGE AGAINST IT ALL',
+    tag: 'RAGE AGAINST IT ALL!!',
     startup: 10,
     active: 112,
     recovery: 22,
