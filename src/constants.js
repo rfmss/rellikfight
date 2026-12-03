@@ -11,7 +11,7 @@ export const STAGE = {
   leftWall: 76,
   rightWall: 764,
   gravity: 1.04,
-  juggleGravity: 0.72, // Gravidade generosa de juggle no ar estilo MvC2
+  juggleGravity: 0.64, // Gravidade generosa de juggle no ar estilo MvC2 (mais tempo pra subir no Air Rave!)
   walkForwardSpeed: 5.8,
   walkBackSpeed: 4.5,
   jumpVelocity: -18.8,
@@ -99,7 +99,7 @@ export const MOVES = {
     hitHeight: 'high',
     pose: 'punchLight',
     hitbox: { x: 24, y: -96, w: 68, h: 30 },
-    cancelInto: ['MP', 'LK', 'MK', 'HP', 'HK', 'LAUNCHER', 'CROUCH_LK', 'CROUCH_HK', 'SP', 'SUPER']
+    cancelInto: ['LK', 'CROUCH_LK', 'MP', 'MK', 'HP', 'HK', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
   },
   MP: {
     id: 'MP',
@@ -119,7 +119,7 @@ export const MOVES = {
     hitHeight: 'mid',
     pose: 'punchMedium',
     hitbox: { x: 24, y: -98, w: 78, h: 34 },
-    cancelInto: ['LK', 'MK', 'HP', 'HK', 'LAUNCHER', 'CROUCH_LK', 'CROUCH_HK', 'SP', 'SUPER']
+    cancelInto: ['MK', 'HP', 'HK', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
   },
   HP: {
     id: 'HP',
@@ -160,7 +160,7 @@ export const MOVES = {
     hitHeight: 'low',
     pose: 'kickLight',
     hitbox: { x: 22, y: -38, w: 74, h: 30 },
-    cancelInto: ['MK', 'MP', 'HP', 'HK', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
+    cancelInto: ['MP', 'MK', 'HP', 'HK', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
   },
   MK: {
     id: 'MK',
@@ -191,11 +191,11 @@ export const MOVES = {
     recovery: 15,
     damage: 88,
     chip: 10,
-    hitstun: 44,
+    hitstun: 54,
     blockstun: 15,
     hitstop: 8,
-    pushback: 3.4,
-    launchY: -22.2,
+    pushback: 2.8,
+    launchY: -22.8,
     isLauncher: true,
     lunge: 4.6,
     meterGain: 14,
@@ -223,7 +223,7 @@ export const MOVES = {
     hitHeight: 'mid',
     pose: 'crouchPunch',
     hitbox: { x: 22, y: -56, w: 70, h: 28 },
-    cancelInto: ['MP', 'CROUCH_LK', 'MK', 'HP', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
+    cancelInto: ['LK', 'CROUCH_LK', 'MP', 'MK', 'HP', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
   },
   CROUCH_LK: {
     id: 'CROUCH_LK',
@@ -242,7 +242,7 @@ export const MOVES = {
     hitHeight: 'low',
     pose: 'crouchKick',
     hitbox: { x: 22, y: -26, w: 84, h: 26 },
-    cancelInto: ['MK', 'MP', 'HP', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
+    cancelInto: ['MP', 'MK', 'HP', 'HK', 'LAUNCHER', 'CROUCH_HK', 'SP', 'SUPER']
   },
   LAUNCHER: {
     id: 'LAUNCHER',
@@ -253,11 +253,11 @@ export const MOVES = {
     recovery: 15,
     damage: 86,
     chip: 10,
-    hitstun: 46,
+    hitstun: 56,
     blockstun: 14,
     hitstop: 8,
-    pushback: 2.8,
-    launchY: -23.0,
+    pushback: 2.2,
+    launchY: -23.6,
     isLauncher: true,
     lunge: 3.8,
     meterGain: 15,
@@ -307,8 +307,8 @@ export const MOVES = {
     meterGain: 6,
     hitHeight: 'overhead',
     pose: 'punchLight',
-    hitbox: { x: 18, y: -96, w: 76, h: 46 },
-    cancelInto: ['AIR_MP', 'AIR_LK', 'AIR_MK', 'AIR_HP', 'AIR_HK', 'AIR_SP', 'SUPER']
+    hitbox: { x: 18, y: -96, w: 82, h: 52 },
+    cancelInto: ['AIR_LK', 'AIR_MP', 'AIR_MK', 'AIR_HP', 'AIR_HK', 'AIR_SP', 'SUPER']
   },
   AIR_MP: {
     id: 'AIR_MP',
@@ -319,17 +319,17 @@ export const MOVES = {
     recovery: 8,
     damage: 48,
     chip: 5,
-    hitstun: 26,
+    hitstun: 28,
     blockstun: 13,
     hitstop: 5,
-    pushback: 2.6,
-    airFloat: -8.0,
-    heroFloat: -7.4,
+    pushback: 2.4,
+    airFloat: -8.2,
+    heroFloat: -7.6,
     meterGain: 8,
     hitHeight: 'overhead',
     pose: 'punchMedium',
-    hitbox: { x: 18, y: -98, w: 82, h: 50 },
-    cancelInto: ['AIR_LK', 'AIR_MK', 'AIR_HP', 'AIR_HK', 'AIR_SP', 'SUPER']
+    hitbox: { x: 18, y: -98, w: 86, h: 54 },
+    cancelInto: ['AIR_MK', 'AIR_HP', 'AIR_HK', 'AIR_SP', 'SUPER']
   },
   AIR_LK: {
     id: 'AIR_LK',
@@ -340,17 +340,17 @@ export const MOVES = {
     recovery: 8,
     damage: 40,
     chip: 4,
-    hitstun: 25,
+    hitstun: 26,
     blockstun: 12,
     hitstop: 4,
-    pushback: 2.5,
-    airFloat: -7.8,
-    heroFloat: -7.2,
+    pushback: 2.3,
+    airFloat: -8.0,
+    heroFloat: -7.4,
     meterGain: 7,
     hitHeight: 'overhead',
     pose: 'airKick',
-    hitbox: { x: 16, y: -74, w: 78, h: 52 },
-    cancelInto: ['AIR_MK', 'AIR_MP', 'AIR_HP', 'AIR_HK', 'AIR_SP', 'SUPER']
+    hitbox: { x: 16, y: -74, w: 84, h: 56 },
+    cancelInto: ['AIR_MP', 'AIR_MK', 'AIR_HP', 'AIR_HK', 'AIR_SP', 'SUPER']
   },
   AIR_MK: {
     id: 'AIR_MK',
@@ -361,16 +361,16 @@ export const MOVES = {
     recovery: 9,
     damage: 56,
     chip: 6,
-    hitstun: 28,
+    hitstun: 29,
     blockstun: 14,
     hitstop: 6,
-    pushback: 2.8,
-    airFloat: -8.2,
-    heroFloat: -7.5,
+    pushback: 2.6,
+    airFloat: -8.4,
+    heroFloat: -7.8,
     meterGain: 9,
     hitHeight: 'overhead',
     pose: 'kickHeavy',
-    hitbox: { x: 16, y: -88, w: 86, h: 58 },
+    hitbox: { x: 16, y: -88, w: 90, h: 60 },
     cancelInto: ['AIR_HP', 'AIR_HK', 'AIR_SP', 'SUPER']
   },
   AIR_HP: {

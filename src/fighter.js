@@ -151,12 +151,22 @@ export class Fighter {
   }
 
   /**
-   * Resolução de golpes estilo Marvel vs. Capcom 2 + KOF Allstar:
-   * - LP 1º toque -> Soco Fraco | 2º toque em combo -> Soco Médio (MP)
-   * - LK 1º toque -> Chute Fraco | 2º toque em combo -> Chute Médio (MK)
-   * - ↓ + HP (ou HK) -> LAUNCHER que sobe o dummy lá pro céu!
-   * - No ar: AIR_LP -> AIR_MP -> AIR_LK -> AIR_MK -> AIR_HP/HK (Air Slam com quique!)
-   * - No modo KOF ALLSTAR (ou AUTO ligado): botão ATK encadeia automaticamente toda a Magic Series até o Launcher!
+   * Verifica se estamos em "Modo Combo no Ar" (oponente suspenso em juggle/knockdown ou sendo perseguido no Super Jump!).
+   * No Modo Combo no Ar, habilita o "fap" (ataques livres + micro-sustentação) para facilitar alcançar e encadear o Air Rave!
+   * Contra oponente no chão (jump-in), mantém 1 entrada limpa caindo direto pro combo de chão!
+   */
+  isInAirComboMode(opponent) {
+    if (!opponent || this.grounded) return false;
+    const oppAirborne = !opponent.grounded && (opponent.state === 'HITSTUN' || opponent.state === 'KNOCKDOWN');
+    const oppHigh = opponent.y < STAGE.floorY - 40;
+    return oppAirborne || (this.isSuperJumping && oppHigh);
+  }
+
+  /**
+   * Resolução de golpes na ordem autêntica da Magic Series de Marvel vs. Capcom 2:
+   * - Chão: LP (Soco Fraco) -> LK (Chute Fraco) -> LP vira MP (Soco Médio!) -> LK vira MK (Chute Médio!) -> HP (Forte) -> ↓+HP ou HK (Launcher!)
+   *   (Assim que libera o LK em combo, os botões LP/LK sobem automaticamente para Médio!)
+   * - Ar: mesma ordem exata! AIR_LP -> AIR_LK -> AIR_MP -> AIR_MK -> AIR_HP / AIR_HK (Air Slam + Ground Bounce!)
    */
   resolveMove(action, inputState) {
     if (action === 'SUPER') {
@@ -174,45 +184,52 @@ export class Fighter {
     const inCombo = this.state === 'ATTACK' && this.currentMove && this.moveHitConnected;
     const prevId = inCombo ? this.currentMove.id : '';
 
-    // === COMBATE NO AR (AIR RAVE!) ===
+    // === COMBATE NO AR (AIR RAVE — mesma ordem Zig-Zag MvC2!) ===
     if (!this.grounded) {
       if (inputState.autoChain && action === 'LP') {
-        if (prevId === 'AIR_LP') return MOVES.AIR_MP;
-        if (prevId === 'AIR_MP') return MOVES.AIR_LK;
-        if (prevId === 'AIR_LK') return MOVES.AIR_MK;
+        if (prevId === 'AIR_LP') return MOVES.AIR_LK;
+        if (prevId === 'AIR_LK') return MOVES.AIR_MP;
+        if (prevId === 'AIR_MP') return MOVES.AIR_MK;
         if (prevId === 'AIR_MK') return MOVES.AIR_HK;
         return MOVES.AIR_LP;
       }
 
       if (action === 'LP') {
-        return prevId === 'AIR_LP' ? MOVES.AIR_MP : MOVES.AIR_LP;
+        // 2º toque de LP OU após conectar AIR_LK -> sobe para Soco Aéreo Médio (AIR_MP)!
+        return (prevId === 'AIR_LP' || prevId === 'AIR_LK') ? MOVES.AIR_MP : MOVES.AIR_LP;
       }
       if (action === 'LK') {
-        return prevId === 'AIR_LK' ? MOVES.AIR_MK : MOVES.AIR_LK;
+        // 2º toque de LK OU após conectar AIR_MP -> sobe para Chute Aéreo Médio (AIR_MK)!
+        return (prevId === 'AIR_LK' || prevId === 'AIR_MP') ? MOVES.AIR_MK : MOVES.AIR_LK;
       }
       if (action === 'HP') return MOVES.AIR_HP;
       if (action === 'HK') return MOVES.AIR_HK;
       return MOVES.AIR_LP;
     }
 
-    // === CADEIA RÍTMICA KOF ALLSTAR / AUTO (botão grande ATK) ===
+    // === CADEIA RÍTMICA KOF ALLSTAR / AUTO (mesma ordem MvC2: LP -> LK -> MP -> MK -> HP -> LAUNCHER!) ===
     if (inputState.autoChain && action === 'LP') {
-      if (prevId === 'LP' || prevId === 'CROUCH_LP') return MOVES.MP;
-      if (prevId === 'MP') return MOVES.LK;
-      if (prevId === 'LK' || prevId === 'CROUCH_LK') return MOVES.MK;
+      if (prevId === 'LP' || prevId === 'CROUCH_LP') return MOVES.LK;
+      if (prevId === 'LK' || prevId === 'CROUCH_LK') return MOVES.MP;
+      if (prevId === 'MP') return MOVES.MK;
       if (prevId === 'MK') return MOVES.HP;
       if (prevId === 'HP') return MOVES.LAUNCHER;
       return MOVES.LP;
     }
 
-    // === MvC2 PURO: 2º TOQUE DE LP VIRA SOCO MÉDIO (MP), 2º TOQUE DE LK VIRA CHUTE MÉDIO (MK)! ===
+    // === MAGIC SERIES MvC2 AUTÊNTICA ===
+    // Ordem: LP -> LK -> (botões sobem pra médio!) MP -> MK -> HP -> ↓+HP ou HK (Launcher!)
     if (action === 'LP') {
-      if (prevId === 'LP' || prevId === 'CROUCH_LP') return MOVES.MP;
+      if (prevId === 'LP' || prevId === 'CROUCH_LP' || prevId === 'LK' || prevId === 'CROUCH_LK') {
+        return MOVES.MP;
+      }
       return inputState.down ? MOVES.CROUCH_LP : MOVES.LP;
     }
 
     if (action === 'LK') {
-      if (prevId === 'LK' || prevId === 'CROUCH_LK') return MOVES.MK;
+      if (prevId === 'LK' || prevId === 'CROUCH_LK' || prevId === 'MP') {
+        return MOVES.MK;
+      }
       return inputState.down ? MOVES.CROUCH_LK : MOVES.LK;
     }
 
@@ -227,7 +244,7 @@ export class Fighter {
     return MOVES[action] || null;
   }
 
-  canStartMove(move) {
+  canStartMove(move, opponent) {
     if (!move) return false;
     if (
       this.state === 'IDLE' ||
@@ -237,10 +254,12 @@ export class Fighter {
     ) {
       return true;
     }
-    // No ar: permite 1 entrada (jump-in) limpa sem "fap-fap" infinito no vazio!
-    // (Continuação de Air Rave segue via cancelamento ao acertar abaixo!)
+    // No ar:
+    // - Contra oponente NO CHÃO (jump-in): 1 entrada limpa para cair e emendar combo de chão (sem fap infinito!).
+    // - Em MODO COMBO NO AR (oponente suspenso): libera golpes aéreos para alcançar fácil e iniciar o Air Rave!
     if (this.state === 'JUMP') {
-      return this.airAttacksUsed === 0 || move.id === 'SUPER';
+      if (move.id === 'SUPER') return true;
+      return this.airAttacksUsed === 0 || this.isInAirComboMode(opponent);
     }
     if (this.state === 'ATTACK' && this.currentMove && this.moveHitConnected) {
       if (move.id === this.currentMove.id && this.moveFrame < this.currentMove.startup + this.currentMove.active) {
@@ -281,11 +300,11 @@ export class Fighter {
     this.airFloatCount = 0;
     this.vy = STAGE.superJumpVelocity;
 
-    // Se o oponente estiver no alto, acompanha horizontalmente estilo MvC2 Air Rave;
-    // caso contrário, segue a direção que o jogador está segurando!
-    if (opponent.y < STAGE.floorY - 65) {
-      const dx = opponent.x - this.x;
-      this.vx = Math.max(-7.5, Math.min(7.5, dx * 0.055));
+    // Se o oponente estiver no alto (ou acabou de ser lançado!), acompanha com magnetismo suave estilo MvC2 Air Rave!
+    if (opponent.y < STAGE.floorY - 45 || opponent.state === 'HITSTUN') {
+      const targetX = opponent.x - this.facing * 54;
+      const dx = targetX - this.x;
+      this.vx = Math.max(-9.2, Math.min(9.2, dx * 0.085));
     } else if (inp && (inp.right || inp.left)) {
       this.vx = (inp.right ? 1 : -1) * (STAGE.jumpHorizontalSpeed * 1.25);
     } else {
@@ -308,7 +327,7 @@ export class Fighter {
     if (callbacks.onDash) callbacks.onDash(this, this.rollDir === this.facing);
   }
 
-  startMove(move, callbacks) {
+  startMove(move, callbacks, opponent) {
     this.state = 'ATTACK';
     this.stateFrame = 0;
     this.currentMove = move;
@@ -331,12 +350,21 @@ export class Fighter {
       this.vx *= 0.35;
     }
 
-    // No ar, NÃO sobe automaticamente no whiff (evita "fap-fap" infinito flutuando!):
-    // o herói cai normalmente pela gravidade para fazer jump-in combo, e só flutua
-    // ao CONECTAR golpes em um oponente que também está no ar (Air Rave)!
+    // Física aérea inteligente:
+    // - Contra oponente NO CHÃO (jump-in): NÃO flutua no whiff -> cai firme para emendar combo de chão!
+    // - Em MODO COMBO NO AR (oponente suspenso): habilita o "fap" (leve sustentação + aproximação) para pegar fácil no ar!
     if (!this.grounded) {
       this.airAttacksUsed++;
-      if (move.id === 'AIR_SP' && this.airFloatCount === 0) {
+      if (this.isInAirComboMode(opponent) && this.airFloatCount < 6) {
+        this.vy = Math.min(this.vy, move.heroFloat ? move.heroFloat * 0.86 : -5.6);
+        // Micro-atração horizontal suave para nunca errar por 5 pixels no Air Rave!
+        if (opponent) {
+          const desiredX = opponent.x - this.facing * 52;
+          const pull = Math.max(-3.2, Math.min(3.2, (desiredX - this.x) * 0.07));
+          this.vx = this.vx * 0.65 + pull;
+        }
+        this.airFloatCount++;
+      } else if (move.id === 'AIR_SP' && this.airFloatCount === 0) {
         this.vy = Math.min(this.vy, -3.2);
         this.airFloatCount++;
       }
@@ -413,12 +441,12 @@ export class Fighter {
         }
         const dashAct = input.consumeBufferedAction(currentFrame, (act) => {
           const candidate = this.resolveMove(act, inp);
-          return this.canStartMove(candidate);
+          return this.canStartMove(candidate, opponent);
         });
         if (dashAct) {
           const move = this.resolveMove(dashAct, inp);
           if (move) {
-            this.startMove(move, callbacks);
+            this.startMove(move, callbacks, opponent);
             return;
           }
         }
@@ -473,7 +501,7 @@ export class Fighter {
         return this.grounded && (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'CROUCH');
       }
       const candidate = this.resolveMove(act, inp);
-      return this.canStartMove(candidate);
+      return this.canStartMove(candidate, opponent);
     });
 
     if (bufferedAction === 'DASH_R' || bufferedAction === 'DASH_L') {
@@ -486,7 +514,7 @@ export class Fighter {
     } else if (bufferedAction) {
       const move = this.resolveMove(bufferedAction, inp);
       if (move) {
-        this.startMove(move, callbacks);
+        this.startMove(move, callbacks, opponent);
       }
     }
 
@@ -573,11 +601,16 @@ export class Fighter {
         this.vx *= STAGE.friction;
       }
     } else {
-      // Micro-controle aéreo no Super Jump para nunca perder o dummy no alto!
+      // Micro-controle aéreo + leve alinhamento no Super Jump para nunca perder o dummy no alto!
       if (this.isSuperJumping) {
         if (this.stateFrame % 4 === 0 && this.vy < 0) this.pushAfterimage();
-        if (inp.right) this.vx = Math.min(7.4, this.vx + 0.35);
-        if (inp.left) this.vx = Math.max(-7.4, this.vx - 0.35);
+        if (inp.right) this.vx = Math.min(8.4, this.vx + 0.42);
+        if (inp.left) this.vx = Math.max(-8.4, this.vx - 0.42);
+        // Puxão sutil em direção ao oponente enquanto ele estiver subindo em Hitstun (facilita muito pegar no ar!)
+        if (!opponent.grounded && opponent.state === 'HITSTUN' && this.vy < 2) {
+          const desiredX = opponent.x - this.facing * 52;
+          this.vx += Math.max(-0.55, Math.min(0.55, (desiredX - this.x) * 0.025));
+        }
       }
     }
 

@@ -259,8 +259,8 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
 
     // No ar, mantemos o Herói flutuando APENAS se o Dummy também estiver no ar (Air Rave real!)
     // Em jump-in contra oponente no chão, o herói pousa naturalmente para emendar o combo de chão!
-    if (hitSpec.heroFloat && !hero.grounded && !dummy.grounded && hero.airFloatCount < 5) {
-      const decay = 1 - hero.airFloatCount * 0.12;
+    if (hitSpec.heroFloat && !hero.grounded && !dummy.grounded && hero.airFloatCount < 7) {
+      const decay = 1 - Math.max(0, hero.airFloatCount - 2) * 0.08;
       hero.vy = Math.min(hero.vy, hitSpec.heroFloat * decay);
       hero.airFloatCount++;
     }
