@@ -33,6 +33,7 @@ export class Fighter {
     this.beamHitsDealt = 0;
     this.beamHitCooldown = 0;
     this.canSuperJumpCancel = false;
+    this.canSuperJumpCancelTimer = 0;
     this.isSuperJumping = false;
     this.pendingGroundBounce = false;
     this.airAttacksUsed = 0;
@@ -301,10 +302,14 @@ export class Fighter {
     this.vy = STAGE.superJumpVelocity;
 
     // Se o oponente estiver no alto (ou acabou de ser lançado!), acompanha com magnetismo suave estilo MvC2 Air Rave!
-    if (opponent.y < STAGE.floorY - 45 || opponent.state === 'HITSTUN') {
-      const targetX = opponent.x - this.facing * 54;
+    if (opponent.y < STAGE.floorY - 30 || opponent.state === 'HITSTUN') {
+      const targetX = opponent.x - this.facing * 46;
       const dx = targetX - this.x;
-      this.vx = Math.max(-9.2, Math.min(9.2, dx * 0.085));
+      this.vx = Math.max(-10.5, Math.min(10.5, dx * 0.11));
+      // Se o oponente já está bem alto, dá um micro-impulso extra para igualar a altura rápido!
+      if (opponent.y < this.y - 80) {
+        this.vy = STAGE.superJumpVelocity * 1.08;
+      }
     } else if (inp && (inp.right || inp.left)) {
       this.vx = (inp.right ? 1 : -1) * (STAGE.jumpHorizontalSpeed * 1.25);
     } else {
@@ -338,6 +343,7 @@ export class Fighter {
     this.beamHitsDealt = 0;
     this.beamHitCooldown = 0;
     this.canSuperJumpCancel = false;
+    this.canSuperJumpCancelTimer = 0;
     this.crouching = move.id.startsWith('CROUCH_');
 
     if (move.meterCost) {
@@ -392,6 +398,7 @@ export class Fighter {
 
   updateHero(input, opponent, currentFrame, callbacks) {
     this.stateFrame++;
+    if (this.canSuperJumpCancelTimer > 0) this.canSuperJumpCancelTimer--;
     this.hitFlash = Math.max(0, this.hitFlash - 1);
     this.scaleX += (1 - this.scaleX) * 0.22;
     this.scaleY += (1 - this.scaleY) * 0.22;
@@ -488,9 +495,11 @@ export class Fighter {
       return;
     }
 
-    // Cancelamento imediato de LAUNCHER -> SUPER JUMP apertando CIMA!
-    if (this.state === 'ATTACK' && this.canSuperJumpCancel && inp.up && this.grounded) {
+    // Cancelamento super responsivo de LAUNCHER -> SUPER JUMP (funciona durante o ataque E por 34 frames depois!)
+    if (this.grounded && inp.up && (this.canSuperJumpCancel || this.canSuperJumpCancelTimer > 0)) {
       input.consumeSuperJump();
+      this.canSuperJumpCancel = false;
+      this.canSuperJumpCancelTimer = 0;
       this.startSuperJump(opponent, callbacks, inp);
       return;
     }
@@ -563,8 +572,8 @@ export class Fighter {
     if (this.grounded) {
       this.isSuperJumping = false;
       if (inp.up && !inp.twoFingerGuard) {
-        // Super Jump por comando MvC (↓ -> ↑ / giro no direcional) OU automático se o dummy já está no alto!
-        if (input.consumeSuperJump() || opponent.y < STAGE.floorY - 95) {
+        // Super Jump por comando MvC (↓ -> ↑ / giro) OU automático se o Biro estiver no ar (facilita MUITO a subida!)
+        if (input.consumeSuperJump() || opponent.y < STAGE.floorY - 40 || opponent.state === 'HITSTUN') {
           this.startSuperJump(opponent, callbacks, inp);
         } else {
           this.vy = STAGE.jumpVelocity;
@@ -601,20 +610,25 @@ export class Fighter {
         this.vx *= STAGE.friction;
       }
     } else {
-      // Micro-controle aéreo + leve alinhamento no Super Jump para nunca perder o dummy no alto!
+      // Micro-controle aéreo + homing suave no Super Jump para SEMPRE alcançar o Biro no alto!
       if (this.isSuperJumping) {
         if (this.stateFrame % 4 === 0 && this.vy < 0) this.pushAfterimage();
-        if (inp.right) this.vx = Math.min(8.4, this.vx + 0.42);
-        if (inp.left) this.vx = Math.max(-8.4, this.vx - 0.42);
-        // Puxão sutil em direção ao oponente enquanto ele estiver subindo em Hitstun (facilita muito pegar no ar!)
-        if (!opponent.grounded && opponent.state === 'HITSTUN' && this.vy < 2) {
-          const desiredX = opponent.x - this.facing * 52;
-          this.vx += Math.max(-0.55, Math.min(0.55, (desiredX - this.x) * 0.025));
+        if (inp.right) this.vx = Math.min(9.0, this.vx + 0.45);
+        if (inp.left) this.vx = Math.max(-9.0, this.vx - 0.45);
+        if (!opponent.grounded && (opponent.state === 'HITSTUN' || opponent.state === 'KNOCKDOWN')) {
+          const desiredX = opponent.x - this.facing * 46;
+          this.vx += Math.max(-1.1, Math.min(1.1, (desiredX - this.x) * 0.05));
+          // Se o oponente ainda estiver acima na subida, ajuda a alinhar a altura
+          if (this.vy < 3 && opponent.y < this.y - 28) {
+            this.vy -= 0.45;
+          }
         }
       }
     }
 
-    this.applyPhysics(false, callbacks);
+    // Usa juggleGravity na subida do Super Jump (mesma gravidade do Biro -> alcança 100% fácil!)
+    const useLightAirGravity = this.isSuperJumping && (this.vy < 4 || !opponent.grounded);
+    this.applyPhysics(useLightAirGravity, callbacks);
   }
 
   updateDummy(opponent, callbacks) {
@@ -736,7 +750,19 @@ export class Fighter {
 
     this.hp = Math.max(1, this.hp - (hitSpec.damage || 40));
     this.hitFlash = 6;
-    this.vx = attackerFacing * (hitSpec.pushback || 5);
+
+    // Sucção (Vacuum) no Especial: puxa o Biro pra perto do coração do feixe em vez de repelir!
+    if (hitSpec.pullToX !== undefined) {
+      const clampedX = Math.max(STAGE.leftWall, Math.min(STAGE.rightWall, hitSpec.pullToX));
+      this.x += (clampedX - this.x) * 0.28;
+      this.vx = (clampedX - this.x) * 0.14;
+      if (hitSpec.pullToY !== undefined) {
+        this.y += (hitSpec.pullToY - this.y) * 0.22;
+        this.vy = 0;
+      }
+    } else {
+      this.vx = attackerFacing * (hitSpec.pushback || 5);
+    }
 
     if (hitSpec.slamY) {
       this.vy = hitSpec.slamY;

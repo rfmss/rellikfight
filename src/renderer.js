@@ -55,6 +55,24 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function drawFourPointStar(ctx, x, y, outerR, innerR, rot) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = (i * Math.PI) / 4;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawCapsuleLimb(ctx, x1, y1, x2, y2, thickness, fill, outline) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
@@ -911,40 +929,61 @@ export class GameRenderer {
     }
   }
 
-  // === HYPER BACKGROUND DRAMÁTICO ===
+  // === HYPER BACKGROUND AFK JOURNEY + SUPERCELL (CORES RICAS SEM CONTORNO INTERNO!) ===
   _drawHyperBackground(ctx, cw, ch, tick, superFreeze, hyperFinishTimer) {
-    if ((superFreeze > 20 && superFreeze % 2 === 0) || (hyperFinishTimer > 42 && hyperFinishTimer % 2 === 0)) {
-      ctx.fillStyle = '#ffffff';
+    if ((superFreeze > 21 && superFreeze % 2 === 0) || (hyperFinishTimer > 44 && hyperFinishTimer % 2 === 0)) {
+      ctx.fillStyle = '#fff9e6';
       ctx.fillRect(0, 0, cw, ch);
       return;
     }
 
+    // Céu noturno ameixa profundo
     ctx.fillStyle = PALETTE.hyperBg1;
     ctx.fillRect(0, 0, cw, ch);
 
+    // Aura central suave em camadas de cor (sem contorno!)
     ctx.save();
     ctx.translate(cw * 0.5, ch * 0.5);
-    const baseRot = tick * 0.11;
-    const rayLen = Math.hypot(cw, ch);
-    for (let i = 0; i < 12; i++) {
-      const a0 = baseRot + (i * Math.PI * 2) / 12;
-      const a1 = a0 + Math.PI / 16;
-      ctx.fillStyle = i % 3 === 0 ? PALETTE.hyperRayA : i % 3 === 1 ? PALETTE.hyperRayB : PALETTE.hyperBg2;
+    const maxR = Math.hypot(cw, ch) * 0.65;
+    ctx.fillStyle = 'rgba(232, 50, 78, 0.14)';
+    ctx.beginPath();
+    ctx.arc(0, 0, maxR * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(247, 195, 60, 0.10)';
+    ctx.beginPath();
+    ctx.arc(0, 0, maxR * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Raios luminosos translúcidos girando (estética AFK Journey!)
+    const baseRot = tick * 0.065;
+    for (let i = 0; i < 14; i++) {
+      const a0 = baseRot + (i * Math.PI * 2) / 14;
+      const a1 = a0 + (i % 2 === 0 ? 0.14 : 0.08);
+      ctx.fillStyle = i % 3 === 0
+        ? 'rgba(232, 50, 78, 0.30)'
+        : i % 3 === 1
+          ? 'rgba(247, 195, 60, 0.22)'
+          : 'rgba(40, 216, 245, 0.18)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(a0) * rayLen, Math.sin(a0) * rayLen);
-      ctx.lineTo(Math.cos(a1) * rayLen, Math.sin(a1) * rayLen);
+      ctx.lineTo(Math.cos(a0) * maxR * 1.4, Math.sin(a0) * maxR * 1.4);
+      ctx.lineTo(Math.cos(a1) * maxR * 1.4, Math.sin(a1) * maxR * 1.4);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
 
-    for (let i = 0; i < 9; i++) {
-      const y = ((i * 63 + tick * 8) % ch);
-      const w = cw * (0.30 + (i % 3) * 0.18);
-      const x = ((tick * (32 + i * 5) + i * 190) % (cw + w)) - w;
-      ctx.fillStyle = i % 2 === 0 ? PALETTE.hyperRayC : '#ffffff';
-      ctx.fillRect(x, y, w, 5 + (i % 3) * 3);
+    // Estrelas de 4 pontas e faixas finas douradas correndo em velocidade
+    for (let i = 0; i < 10; i++) {
+      const y = ((i * 59 + tick * 6) % ch);
+      const w = cw * (0.20 + (i % 3) * 0.12);
+      const x = ((tick * (26 + i * 4) + i * 190) % (cw + w)) - w;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(247, 195, 60, 0.55)' : 'rgba(255, 248, 220, 0.45)';
+      ctx.fillRect(x, y, w, 3 + (i % 2) * 2);
+      if (i % 2 === 0) {
+        ctx.fillStyle = '#fff2b0';
+        drawFourPointStar(ctx, x + w, y + 2, 7 + (i % 3) * 2, 2.2, tick * 0.08 + i);
+      }
     }
   }
 
@@ -952,18 +991,19 @@ export class GameRenderer {
     const deckX = 30;
     const deckY = STAGE.floorY - 12;
     const deckW = STAGE.width - 60;
-    ctx.fillStyle = '#181033';
-    ctx.strokeStyle = '#28e7ff';
-    ctx.lineWidth = 4;
+    ctx.fillStyle = '#201138';
     drawRoundedRect(ctx, deckX, deckY, deckW, 34, 14);
     ctx.fill();
-    ctx.stroke();
+    // Filete dourado superior luminoso (sem stroke preto interno!)
+    ctx.fillStyle = PALETTE.gold;
+    drawRoundedRect(ctx, deckX + 6, deckY + 2, deckW - 12, 5, 3);
+    ctx.fill();
   }
 
   _drawShadow(ctx, fighter) {
     const heightAboveFloor = Math.max(0, STAGE.floorY - fighter.y);
     const factor = Math.max(0.32, 1 - heightAboveFloor / 340);
-    ctx.fillStyle = 'rgba(18, 28, 40, 0.34)';
+    ctx.fillStyle = 'rgba(28, 16, 26, 0.32)';
     ctx.beginPath();
     ctx.ellipse(fighter.x, STAGE.floorY + 3, 40 * factor, 10 * factor, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -974,10 +1014,10 @@ export class GameRenderer {
       const img = fighter.afterimages[i];
       if (!img.active) continue;
       ctx.save();
-      ctx.globalAlpha = img.alpha * 0.65;
+      ctx.globalAlpha = img.alpha * 0.55;
       ctx.translate(img.x, img.y);
       ctx.scale(img.facing, 1);
-      ctx.fillStyle = fighter.state === 'DASH' ? '#ff9ec4' : '#28e7ff';
+      ctx.fillStyle = fighter.state === 'DASH' ? PALETTE.heroLight : '#3ee6ff';
       drawRoundedRect(ctx, -28, -118, 56, 98, 28);
       ctx.fill();
       ctx.restore();
@@ -985,10 +1025,10 @@ export class GameRenderer {
   }
 
   /**
-   * MEGA OPTIC BLAST (estilo Ciclope em Marvel vs. Capcom 2 — 48 HITS!):
-   * - 'charge': globo de energia concentrado nos olhos arregalados + raios convergindo
-   * - 'fire': canhão gigante rasgando a tela inteira com núcleo branco, borda rosa/ciano e anéis de choque!
-   * - 'retract': feixe fecha num fio de energia puxando de volta para o corpo metamórfico!
+   * MEGA OPTIC BLAST (AFK Journey + Supercell — ZERO CONTORNO INTERNO! As cores fazem a divisão!)
+   * - 'charge': vórtice de sucção dourado-rubi puxando o Biro pra perto + estrela brilhante
+   * - 'fire': feixe monumental em camadas puras de luz (aura rubi -> vermelho -> dourado -> branco cegante)
+   * - 'retract': recolhe suavemente em filamento de luz pro corpo metamórfico do Tral!
    */
   _drawOpticBlast(ctx, beam, tick, dummy) {
     const { x, y, facing, halfHeight, phase, progress } = beam;
@@ -999,87 +1039,110 @@ export class GameRenderer {
     ctx.scale(facing, 1);
 
     if (phase === 'charge') {
-      const r = 14 + progress * 34;
-      // Anéis de energia convergindo pro rosto do Rellik
-      ctx.strokeStyle = '#28e7ff';
+      const r = 16 + progress * 38;
+      // Halo externo translúcido de sucção
+      ctx.fillStyle = 'rgba(232, 50, 62, 0.26)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Anéis convergindo pra dentro (vórtice de sucção sem stroke preto!)
+      ctx.strokeStyle = 'rgba(247, 195, 60, 0.85)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(0, 0, r * (1.8 - progress * 0.6), 0, Math.PI * 2);
+      ctx.arc(0, 0, r * (2.0 - progress * 0.9), 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = '#ff3b9a';
+      ctx.fillStyle = '#ff3b4e';
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = PALETTE.gold;
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.fillStyle = '#fffdf2';
+      drawFourPointStar(ctx, 0, 0, r * 1.45, r * 0.35, tick * 0.25);
       ctx.restore();
       return;
     }
 
     const scaleH = phase === 'retract'
-      ? Math.max(0.05, 1 - progress)
-      : Math.min(1, 0.35 + progress * 8.0);
-    const pulse = Math.sin(tick * 1.4) * 10 * scaleH;
-    const outerH = (halfHeight * 1.12) * scaleH + pulse;
-    const midH = (halfHeight * 0.78) * scaleH + pulse * 0.7;
-    const coreH = (halfHeight * 0.42) * scaleH + pulse * 0.4;
+      ? Math.max(0.04, 1 - progress)
+      : Math.min(1, 0.35 + progress * 9.0);
+    const pulse = Math.sin(tick * 1.35) * 9 * scaleH;
+    const auraH = (halfHeight * 1.48) * scaleH + pulse;
+    const outerH = (halfHeight * 1.12) * scaleH + pulse * 0.85;
+    const midH = (halfHeight * 0.74) * scaleH + pulse * 0.55;
+    const coreH = (halfHeight * 0.38) * scaleH + pulse * 0.3;
 
-    // 1. Cone externo rosa-choque vibrante + contorno forte (estilo Ciclope cel-shaded!)
-    ctx.fillStyle = PALETTE.outline;
-    drawRoundedRect(ctx, -28, -(outerH + 6), beamLen + 40, (outerH + 6) * 2, outerH + 6);
+    // 1. Aura translúcida externa rubi-quente (ZERO contorno preto!)
+    ctx.fillStyle = 'rgba(232, 50, 62, 0.28)';
+    drawRoundedRect(ctx, -36, -auraH, beamLen + 50, auraH * 2, auraH);
     ctx.fill();
 
-    ctx.fillStyle = tick % 4 < 2 ? '#ff2a85' : '#ff5c9b';
-    drawRoundedRect(ctx, -24, -outerH, beamLen + 36, outerH * 2, outerH);
+    // 2. Corpo externo vermelho-rubi vibrante
+    ctx.fillStyle = tick % 4 < 2 ? '#e8293f' : '#ff4054';
+    drawRoundedRect(ctx, -26, -outerH, beamLen + 40, outerH * 2, outerH);
     ctx.fill();
 
-    // 2. Camada intermediária ciano / dourado pulsante
-    ctx.fillStyle = tick % 6 < 3 ? '#28e7ff' : '#ffcb36';
-    drawRoundedRect(ctx, -16, -midH, beamLen + 28, midH * 2, midH);
+    // 3. Camada energética dourada-solar (as cores dividem o feixe com clareza!)
+    ctx.fillStyle = tick % 6 < 3 ? '#ffbe2e' : '#ffda57';
+    drawRoundedRect(ctx, -18, -midH, beamLen + 32, midH * 2, midH);
     ctx.fill();
 
-    // 3. Núcleo branco cegante no centro do feixe
-    ctx.fillStyle = '#ffffff';
-    drawRoundedRect(ctx, -10, -coreH, beamLen + 22, coreH * 2, coreH);
+    // 4. Filamentos ciano-turquesa sutis dentro do dourado para toque Supercell
+    ctx.fillStyle = 'rgba(56, 232, 255, 0.45)';
+    const waveOff = Math.sin(tick * 0.9) * (midH * 0.24);
+    drawRoundedRect(ctx, -10, -coreH * 1.35 + waveOff, beamLen + 20, coreH * 0.45, coreH * 0.22);
+    ctx.fill();
+    drawRoundedRect(ctx, -10, coreH * 0.9 - waveOff, beamLen + 20, coreH * 0.45, coreH * 0.22);
     ctx.fill();
 
-    // 4. Bola explosiva na boca/canhão metamórfico do Rellik
-    ctx.fillStyle = '#ff3b9a';
+    // 5. Núcleo branco-marfim cegante
+    ctx.fillStyle = '#fffdf4';
+    drawRoundedRect(ctx, -12, -coreH, beamLen + 24, coreH * 2, coreH);
+    ctx.fill();
+
+    // 6. Flor de energia na origem (onde o Tral metamórfico dispara o raio — sem stroke preto!)
+    ctx.fillStyle = 'rgba(255, 190, 46, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(-4, 0, 34 * scaleH, outerH * 1.18, 0, 0, Math.PI * 2);
+    ctx.ellipse(-6, 0, 44 * scaleH, auraH * 0.98, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#ffbe2e';
     ctx.beginPath();
-    ctx.ellipse(2, 0, 22 * scaleH, coreH * 1.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(-2, 0, 28 * scaleH, outerH * 1.05, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#fffdf4';
+    drawFourPointStar(ctx, 2, 0, 48 * scaleH, 16 * scaleH, tick * 0.18);
 
-    // 5. Anéis de choque ovais correndo ao longo do Mega Optic Blast!
+    // 7. Anéis elípticos translúcidos dourados/marfim correndo pelo feixe (ZERO contorno preto!)
     if (phase === 'fire') {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 5;
       for (let i = 0; i < 6; i++) {
         const rx = ((tick * 34 + i * 165) % beamLen);
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(255, 253, 240, 0.85)' : 'rgba(247, 195, 60, 0.72)';
+        ctx.lineWidth = i % 2 === 0 ? 5 : 7;
         ctx.beginPath();
-        ctx.ellipse(rx, 0, 14, outerH * 1.12, 0, 0, Math.PI * 2);
+        ctx.ellipse(rx, 0, 15, outerH * 1.08, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      // Explosão de impacto brilhando exatamente onde o feixe atravessa o Dummy!
+      // Estrela monumental + halo no ponto de impacto triturando o Biro!
       const hitDist = (dummy.x - x) * facing;
-      if (hitDist > 0 && hitDist < beamLen) {
-        const br = 36 + (tick % 4) * 9;
-        ctx.fillStyle = '#ffcb36';
+      if (hitDist > -10 && hitDist < beamLen) {
+        const br = 42 + (tick % 4) * 9;
+        ctx.fillStyle = 'rgba(255, 70, 88, 0.36)';
         ctx.beginPath();
-        ctx.arc(hitDist, 0, br, 0, Math.PI * 2);
+        ctx.arc(hitDist, 0, br * 1.45, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(hitDist, 0, br * 0.58, 0, Math.PI * 2);
-        ctx.fill();
+
+        ctx.fillStyle = '#ffbe2e';
+        drawFourPointStar(ctx, hitDist, 0, br * 1.35, br * 0.45, tick * 0.35);
+
+        ctx.fillStyle = '#fffdf4';
+        drawFourPointStar(ctx, hitDist, 0, br * 0.92, br * 0.32, -tick * 0.25);
       }
     }
 
@@ -1093,7 +1156,7 @@ export class GameRenderer {
   _drawHeroFace(ctx, x, y, face, tick, outline) {
     // Bochechinhas coradas sutis (muito simpáticas!)
     if (face !== 'wide') {
-      ctx.fillStyle = '#ff85b7';
+      ctx.fillStyle = PALETTE.heroCheek;
       ctx.beginPath();
       ctx.ellipse(x - 10, y + 6, 4.5, 2.5, 0, 0, Math.PI * 2);
       ctx.ellipse(x + 17, y + 6, 4.5, 2.5, 0, 0, Math.PI * 2);
@@ -1270,10 +1333,14 @@ export class GameRenderer {
       ctx.arc(pose.topX + 6, pose.topY, pose.topR + pulse, 0, Math.PI * 2);
       ctx.fill();
 
-      // Brilho ciano/branco escorrendo pelo corpo metamórfico enquanto dispara o raio!
-      ctx.fillStyle = '#ff9ec4';
+      // Brilho dourado-rubi escorrendo pelo corpo metamórfico enquanto dispara o raio (sem stroke interno!)
+      ctx.fillStyle = PALETTE.gold;
       ctx.beginPath();
-      ctx.arc(pose.topX + 4, pose.topY, pose.topR * 0.75, 0, Math.PI * 2);
+      ctx.arc(pose.topX + 4, pose.topY, pose.topR * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffdf4';
+      ctx.beginPath();
+      ctx.arc(pose.topX + 8, pose.topY, pose.topR * 0.45, 0, Math.PI * 2);
       ctx.fill();
       return;
     }
@@ -1482,48 +1549,132 @@ export class GameRenderer {
 
     if (pose.hasSmear) {
       ctx.strokeStyle = pose.smearColor;
-      ctx.lineWidth = 13;
+      ctx.lineWidth = 14;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(pose.smearX1, pose.smearY1);
       ctx.lineTo(pose.smearX2, pose.smearY2);
       ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
     }
 
+    // Escudo Cristalino AFK Journey + Supercell (ZERO contorno preto interno — pura luz em facetas!)
     if (fighter.guardActive && fighter.state !== 'ATTACK' && fighter.state !== 'HITSTUN') {
-      const shieldY = fighter.guardCrouching ? -44 : -72;
-      const shieldH = fighter.guardCrouching ? 42 : 62;
-      ctx.strokeStyle = fighter.twoFingerGuard ? '#28e7ff' : '#96f2ff';
-      ctx.lineWidth = fighter.twoFingerGuard ? 6 : 4;
-      ctx.beginPath();
-      ctx.arc(24, shieldY, shieldH * 0.78, -Math.PI * 0.38, Math.PI * 0.38);
-      ctx.stroke();
+      this._drawGuardShield(ctx, fighter, tick);
     }
 
     ctx.restore();
   }
 
+  _drawGuardShield(ctx, fighter, tick) {
+    const sy = fighter.guardCrouching ? -46 : -74;
+    const sh = fighter.guardCrouching ? 44 : 66;
+    const isTwoFinger = fighter.twoFingerGuard;
+    const pulse = 1 + Math.sin(tick * 0.25) * 0.05;
+    const sx = 34;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(pulse, pulse);
+
+    // 1. Halo translúcido externo suave
+    ctx.fillStyle = isTwoFinger ? 'rgba(247, 195, 60, 0.22)' : 'rgba(46, 224, 255, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 22, sh * 0.86, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Corpo do escudo em hexágono/losango alongado (estética cristal AFK Journey, sem stroke interno!)
+    ctx.fillStyle = isTwoFinger ? 'rgba(247, 195, 60, 0.58)' : 'rgba(40, 216, 245, 0.56)';
+    ctx.beginPath();
+    ctx.moveTo(-4, -sh * 0.72);
+    ctx.lineTo(14, -sh * 0.42);
+    ctx.lineTo(18, 0);
+    ctx.lineTo(14, sh * 0.42);
+    ctx.lineTo(-4, sh * 0.72);
+    ctx.lineTo(2, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Faceta luminosa interna (cor faz a divisão, zero linha preta!)
+    ctx.fillStyle = isTwoFinger ? '#fff2b0' : '#b8f8ff';
+    ctx.beginPath();
+    ctx.moveTo(2, -sh * 0.56);
+    ctx.lineTo(13, -sh * 0.30);
+    ctx.lineTo(16, 0);
+    ctx.lineTo(13, sh * 0.30);
+    ctx.lineTo(2, sh * 0.56);
+    ctx.lineTo(7, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // 4. Fio de brilho branco puro na borda frontal
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(13, -sh * 0.16, 2.8, sh * 0.26, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Duas estrelinhas de 4 pontas (runas mágicas) flutuando nos vértices do escudo!
+    const bob = Math.sin(tick * 0.2) * 3;
+    ctx.fillStyle = '#ffffff';
+    drawFourPointStar(ctx, 12, -sh * 0.54 + bob, 8.5, 2.6, tick * 0.08);
+    drawFourPointStar(ctx, 12, sh * 0.54 - bob, 7.0, 2.2, -tick * 0.08);
+
+    ctx.restore();
+  }
+
+  /**
+   * Hadouken / Orbe Solar estilo AFK Journey + Supercell:
+   * ZERO contorno preto interno! Apenas aura quente + línguas de fogo + pétalas giratórias + estrela branca!
+   */
   _drawProjectile(ctx, proj, tick) {
     ctx.save();
     ctx.translate(proj.x, proj.y);
-    const pulse = 1 + Math.sin(tick * 0.5) * 0.1;
+    ctx.scale(proj.facing, 1);
+    const r = proj.radius;
+    const pulse = 1 + Math.sin(tick * 0.48) * 0.10;
+    const wag = Math.sin(tick * 0.7) * 5;
 
-    ctx.fillStyle = proj.colorOuter;
+    // 1. Aura translúcida externa rubi-laranja
+    ctx.fillStyle = 'rgba(255, 82, 38, 0.26)';
     ctx.beginPath();
-    ctx.ellipse(-proj.facing * proj.radius * 0.9, 0, proj.radius * 1.45, proj.radius * 0.68, 0, 0, Math.PI * 2);
+    ctx.ellipse(-r * 0.45, 0, r * 2.2, r * 1.45, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 4;
+    // 2. Cauda de cometa em 3 línguas de chama ondulantes (sem contorno!)
+    ctx.fillStyle = PALETTE.hadoukenOuter;
     ctx.beginPath();
-    ctx.arc(0, 0, proj.radius * pulse, 0, Math.PI * 2);
+    ctx.moveTo(4, -r * 0.92);
+    ctx.quadraticCurveTo(-r * 1.3, -r * 0.9 + wag * 0.4, -r * 2.6, -r * 0.25 + wag);
+    ctx.quadraticCurveTo(-r * 1.4, 0, -r * 2.9, wag * 0.5);
+    ctx.quadraticCurveTo(-r * 1.4, r * 0.2, -r * 2.4, r * 0.35 - wag);
+    ctx.quadraticCurveTo(-r * 1.2, r * 0.95, 4, r * 0.92);
+    ctx.closePath();
     ctx.fill();
-    ctx.stroke();
 
-    ctx.fillStyle = proj.colorInner;
+    // 3. Corpo externo ígneo + contorno externo sutil apenas na frente da esfera
+    ctx.fillStyle = PALETTE.hadoukenOuter;
     ctx.beginPath();
-    ctx.arc(proj.facing * 4, -2, proj.radius * 0.56, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.08 * pulse, 0, Math.PI * 2);
     ctx.fill();
+
+    // 4. Camada intermediária dourada-solar (cor dividindo sem risco preto!)
+    ctx.fillStyle = PALETTE.hadoukenMid;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.35, 0, r * 1.35, r * 0.65, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(2, 0, r * 0.80 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Núcleo marfim-branco + estrela de 4 pontas girando no miolo!
+    ctx.fillStyle = PALETTE.hadoukenInner;
+    ctx.beginPath();
+    ctx.arc(4, 0, r * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    drawFourPointStar(ctx, 4, 0, r * 0.92 * pulse, r * 0.28, tick * 0.22);
+
     ctx.restore();
   }
 
@@ -1536,17 +1687,25 @@ export class GameRenderer {
 
     if (pt.kind === 'ring') {
       ctx.strokeStyle = pt.color;
-      ctx.lineWidth = 4 * alpha;
+      ctx.lineWidth = Math.max(1.5, 5 * alpha);
       ctx.beginPath();
-      ctx.arc(0, 0, pt.size * (1.8 - alpha), 0, Math.PI * 2);
+      ctx.arc(0, 0, pt.size * (1.85 - alpha), 0, Math.PI * 2);
       ctx.stroke();
-    } else if (pt.kind === 'spark') {
+    } else if (pt.kind === 'star4') {
       ctx.fillStyle = pt.color;
-      ctx.strokeStyle = PALETTE.outline;
-      ctx.lineWidth = 2;
-      drawRoundedRect(ctx, -pt.size, -pt.size * 0.34, pt.size * 2, pt.size * 0.68, pt.size * 0.34);
+      drawFourPointStar(ctx, 0, 0, pt.size * (0.6 + alpha * 0.6), pt.size * 0.24, alpha * 1.6);
+    } else if (pt.kind === 'petal' || pt.kind === 'spark') {
+      // Faísca em formato de diamante/pétala afiada (ZERO contorno preto!)
+      ctx.fillStyle = pt.color;
+      const len = pt.size * (0.7 + alpha * 0.6);
+      const wid = pt.size * 0.36;
+      ctx.beginPath();
+      ctx.moveTo(len, 0);
+      ctx.lineTo(0, -wid);
+      ctx.lineTo(-len * 0.7, 0);
+      ctx.lineTo(0, wid);
+      ctx.closePath();
       ctx.fill();
-      ctx.stroke();
     } else {
       ctx.fillStyle = pt.color;
       ctx.beginPath();
@@ -1579,51 +1738,86 @@ export class GameRenderer {
 
   _drawHUD(ctx, cw, ch, state) {
     const padX = Math.max(14, cw * 0.035);
-    const topY = Math.max(10, ch * 0.032);
-    const barW = (cw - padX * 2 - 44) * 0.5;
-    const barH = Math.max(14, ch * 0.038);
+    const topY = Math.max(12, ch * 0.036);
+    const barW = (cw - padX * 2 - 48) * 0.5;
+    const barH = Math.max(16, ch * 0.042);
 
     ctx.save();
 
     this._drawHealthBar(ctx, padX, topY, barW, barH, state.hero, false);
     this._drawHealthBar(ctx, cw - padX - barW, topY, barW, barH, state.dummy, true);
 
-    ctx.fillStyle = '#121824';
-    ctx.strokeStyle = '#3e4c60';
-    ctx.lineWidth = 2;
-    drawRoundedRect(ctx, cw * 0.5 - 18, topY - 2, 36, barH + 4, 8);
+    // Medalhão central VS dourado AFK Journey + Supercell (stroke só por fora!)
+    const vx = cw * 0.5;
+    const vy = topY + barH * 0.5;
+    const vr = Math.max(16, barH * 0.92);
+    ctx.fillStyle = PALETTE.outline;
+    ctx.beginPath();
+    ctx.moveTo(vx, vy - vr - 3);
+    ctx.lineTo(vx + vr + 3, vy);
+    ctx.lineTo(vx, vy + vr + 3);
+    ctx.lineTo(vx - vr - 3, vy);
+    ctx.closePath();
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#f5bf22';
-    ctx.font = `900 ${Math.max(11, Math.round(barH * 0.65))}px system-ui, sans-serif`;
+
+    ctx.fillStyle = PALETTE.gold;
+    ctx.beginPath();
+    ctx.moveTo(vx, vy - vr);
+    ctx.lineTo(vx + vr, vy);
+    ctx.lineTo(vx, vy + vr);
+    ctx.lineTo(vx - vr, vy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#24141e';
+    ctx.beginPath();
+    ctx.moveTo(vx, vy - vr + 3.5);
+    ctx.lineTo(vx + vr - 3.5, vy);
+    ctx.lineTo(vx, vy + vr - 3.5);
+    ctx.lineTo(vx - vr + 3.5, vy);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.goldLight;
+    ctx.font = `900 ${Math.max(10, Math.round(barH * 0.62))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('VS', cw * 0.5, topY + barH * 0.5 + 1);
+    ctx.fillText('VS', vx, vy + 1);
 
-    const superY = topY + barH + 6;
-    const superH = Math.max(8, Math.round(barH * 0.5));
-    const superW = barW * 0.8;
+    // Barra de Especial estilo Supercell / AFK Journey (moldura latão + brilho interno sem stroke!)
+    const superY = topY + barH + 7;
+    const superH = Math.max(9, Math.round(barH * 0.52));
+    const superW = barW * 0.80;
     const superPct = Math.max(0, Math.min(1, state.hero.superMeter / 100));
     const isFull = superPct >= 1;
 
-    ctx.fillStyle = '#101620';
-    ctx.strokeStyle = isFull ? '#ffffff' : '#313d4d';
-    ctx.lineWidth = 2;
+    ctx.fillStyle = PALETTE.outline;
+    drawRoundedRect(ctx, padX - 2, superY - 2, superW + 4, superH + 4, (superH + 4) * 0.5);
+    ctx.fill();
+
+    ctx.fillStyle = isFull ? PALETTE.gold : PALETTE.goldTrim;
     drawRoundedRect(ctx, padX, superY, superW, superH, superH * 0.5);
     ctx.fill();
-    ctx.stroke();
+
+    ctx.fillStyle = '#1b1124';
+    drawRoundedRect(ctx, padX + 2, superY + 2, superW - 4, superH - 4, (superH - 4) * 0.5);
+    ctx.fill();
 
     if (superPct > 0.01) {
-      ctx.fillStyle = isFull ? (state.tick % 16 < 8 ? '#ffbe22' : '#ff3b9a') : '#28e7ff';
-      drawRoundedRect(ctx, padX + 2, superY + 2, (superW - 4) * superPct, superH - 4, superH * 0.5);
+      const fw = (superW - 4) * superPct;
+      ctx.fillStyle = isFull ? (state.tick % 14 < 7 ? PALETTE.gold : '#ff4054') : '#28d8f5';
+      drawRoundedRect(ctx, padX + 2, superY + 2, fw, superH - 4, (superH - 4) * 0.5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      drawRoundedRect(ctx, padX + 4, superY + 3, Math.max(2, fw - 4), (superH - 6) * 0.42, 3);
       ctx.fill();
     }
 
-    ctx.fillStyle = isFull ? '#ffe378' : '#d2e2ee';
-    ctx.font = `900 ${Math.max(9, Math.round(superH * 0.92))}px system-ui, sans-serif`;
+    ctx.fillStyle = isFull ? PALETTE.goldLight : '#e6dcc8';
+    ctx.font = `900 ${Math.max(9, Math.round(superH * 0.90))}px system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(isFull ? 'OPTIC BLAST PRONTO! ★' : `HYPER ${Math.floor(state.hero.superMeter)}%`, padX, superY + superH + 4);
+    ctx.fillText(isFull ? '★ OPTIC BLAST PRONTO!' : `SUPER ${Math.floor(state.hero.superMeter)}%`, padX + 2, superY + superH + 4);
 
     if (state.combo.displayTimer > 0 && state.combo.hits > 0) {
       const pop = Math.min(1, state.combo.popScale);
@@ -1636,42 +1830,51 @@ export class GameRenderer {
 
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      const bigSize = Math.max(22, Math.round(ch * 0.075));
+      const bigSize = Math.max(22, Math.round(ch * 0.078));
       ctx.font = `900 italic ${bigSize}px system-ui, sans-serif`;
       ctx.lineWidth = 5;
       ctx.strokeStyle = PALETTE.outline;
       const hitText = `${state.combo.hits} ${state.combo.hits === 1 ? 'HIT' : 'HITS'}`;
       ctx.strokeText(hitText, 0, 0);
-      ctx.fillStyle = state.combo.hits >= 20 ? '#28e7ff' : state.combo.hits >= 5 ? '#ffbe22' : '#ff5c9b';
+      ctx.fillStyle = state.combo.hits >= 20 ? PALETTE.goldLight : state.combo.hits >= 5 ? PALETTE.gold : '#ff525e';
       ctx.fillText(hitText, 0, 0);
 
       if (state.combo.callout) {
         const subSize = Math.max(11, Math.round(ch * 0.034));
         ctx.font = `900 italic ${subSize}px system-ui, sans-serif`;
         ctx.strokeText(state.combo.callout, 0, bigSize + 2);
-        ctx.fillStyle = '#28e7ff';
+        ctx.fillStyle = '#3ee6ff';
         ctx.fillText(state.combo.callout, 0, bigSize + 2);
       }
 
       const dmgSize = Math.max(10, Math.round(ch * 0.026));
       ctx.font = `800 ${dmgSize}px system-ui, sans-serif`;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = '#fff9e6';
       ctx.fillText(`${state.combo.damage} DANO`, 2, bigSize + Math.max(16, ch * 0.046));
       ctx.restore();
     }
 
+    // Banner Monumental AFK Journey + Supercell (ZERO stroke interno, friso dourado + estrelas!)
     if (state.superBannerTimer > 0 || state.hyperFinishTimer > 0) {
       const isFinish = state.hyperFinishTimer > 0;
       const text = isFinish ? 'MEGA OPTIC FINISH!!' : 'MEGA OPTIC BLAST!!';
       ctx.save();
-      ctx.translate(cw * 0.5, ch * 0.30);
-      ctx.rotate(-0.04);
+      ctx.translate(cw * 0.5, ch * 0.29);
+      ctx.rotate(-0.032);
 
-      ctx.fillStyle = isFinish ? '#ff3b9a' : '#150d2e';
-      ctx.fillRect(-cw * 0.6, -26, cw * 1.2, 52);
-      ctx.fillStyle = '#ffbe22';
-      ctx.fillRect(-cw * 0.6, -26, cw * 1.2, 4);
-      ctx.fillRect(-cw * 0.6, 22, cw * 1.2, 4);
+      // Faixa rubi-ameixa translúcida elegante com friso dourado
+      ctx.fillStyle = isFinish ? 'rgba(220, 36, 56, 0.92)' : 'rgba(24, 12, 42, 0.88)';
+      ctx.fillRect(-cw * 0.58, -28, cw * 1.16, 56);
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillRect(-cw * 0.58, -28, cw * 1.16, 4);
+      ctx.fillRect(-cw * 0.58, 24, cw * 1.16, 4);
+      ctx.fillStyle = 'rgba(255, 242, 176, 0.35)';
+      ctx.fillRect(-cw * 0.58, -21, cw * 1.16, 2);
+
+      // Estrelas de 4 pontas brilhando nas laterais do título
+      ctx.fillStyle = PALETTE.goldLight;
+      drawFourPointStar(ctx, -cw * 0.34, 0, 14, 4.5, state.tick * 0.12);
+      drawFourPointStar(ctx, cw * 0.34, 0, 14, 4.5, -state.tick * 0.12);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1680,7 +1883,7 @@ export class GameRenderer {
       ctx.lineWidth = 6;
       ctx.strokeStyle = PALETTE.outline;
       ctx.strokeText(text, 0, 1);
-      ctx.fillStyle = isFinish ? '#ffffff' : '#ffbe22';
+      ctx.fillStyle = isFinish ? '#fffdf4' : PALETTE.goldLight;
       ctx.fillText(text, 0, 1);
       ctx.restore();
     }
@@ -1691,13 +1894,13 @@ export class GameRenderer {
       ctx.font = `900 italic ${Math.max(13, Math.round(ch * 0.04))}px system-ui, sans-serif`;
       ctx.lineWidth = 4;
       ctx.strokeStyle = PALETTE.outline;
-      ctx.strokeText('▲ APERTE CIMA PARA AIR RAVE!', cw * 0.5, ch * 0.22);
-      ctx.fillStyle = '#28e7ff';
-      ctx.fillText('▲ APERTE CIMA PARA AIR RAVE!', cw * 0.5, ch * 0.22);
+      ctx.strokeText('▲ CIMA PARA COMBO AÉREO!', cw * 0.5, ch * 0.22);
+      ctx.fillStyle = PALETTE.goldLight;
+      ctx.fillText('▲ CIMA PARA COMBO AÉREO!', cw * 0.5, ch * 0.22);
     }
 
     if (state.showHitboxes) {
-      const info = `${state.fps} FPS | HERO: ${state.hero.state}${state.hero.currentMove ? ` (${state.hero.currentMove.id})` : ''} | Y:${Math.round(STAGE.floorY - state.hero.y)}`;
+      const info = `${state.fps} FPS | TRAL: ${state.hero.state}${state.hero.currentMove ? ` (${state.hero.currentMove.id})` : ''} | Y:${Math.round(STAGE.floorY - state.hero.y)}`;
       ctx.fillStyle = '#0e141f';
       drawRoundedRect(ctx, cw * 0.5 - 180, ch - 26, 360, 18, 9);
       ctx.fill();
@@ -1714,31 +1917,65 @@ export class GameRenderer {
   _drawHealthBar(ctx, x, y, w, h, fighter, flipRight) {
     const pct = Math.max(0, Math.min(1, fighter.hp / fighter.maxHp));
     const trailPct = Math.max(pct, Math.min(1, fighter.displayHp / fighter.maxHp));
+    const r = h * 0.45;
 
-    ctx.fillStyle = '#121824';
-    ctx.strokeStyle = PALETTE.outline;
-    ctx.lineWidth = 3;
-    drawRoundedRect(ctx, x, y, w, h, h * 0.5);
+    // 1. Stroke externo único + moldura dourada AFK Journey / Supercell
+    ctx.fillStyle = PALETTE.outline;
+    drawRoundedRect(ctx, x - 2.5, y - 2.5, w + 5, h + 5, r + 2);
     ctx.fill();
-    ctx.stroke();
 
-    const innerW = w - 6;
-    const innerH = h - 6;
+    ctx.fillStyle = PALETTE.goldTrim;
+    drawRoundedRect(ctx, x, y, w, h, r);
+    ctx.fill();
 
+    // Fundo escuro interno
+    const innerX = x + 2.5;
+    const innerY = y + 2.5;
+    const innerW = w - 5;
+    const innerH = h - 5;
+    ctx.fillStyle = '#1b1124';
+    drawRoundedRect(ctx, innerX, innerY, innerW, innerH, Math.max(3, r - 2));
+    ctx.fill();
+
+    // Trilha dourada de dano recente
     if (trailPct > 0.005) {
       const tw = innerW * trailPct;
-      const tx = flipRight ? x + 3 : x + 3 + (innerW - tw);
-      ctx.fillStyle = '#f5bf22';
-      drawRoundedRect(ctx, tx, y + 3, tw, innerH, innerH * 0.5);
+      const tx = flipRight ? innerX : innerX + (innerW - tw);
+      ctx.fillStyle = PALETTE.gold;
+      drawRoundedRect(ctx, tx, innerY, tw, innerH, Math.max(3, r - 2));
       ctx.fill();
     }
 
+    // Barra de vida (cores dividindo brilho superior + corpo rico, zero stroke interno!)
     if (pct > 0.005) {
       const fw = innerW * pct;
-      const fx = flipRight ? x + 3 : x + 3 + (innerW - fw);
-      ctx.fillStyle = fighter.isDummy ? '#98a6b8' : '#ff5c9b';
-      drawRoundedRect(ctx, fx, y + 3, fw, innerH, innerH * 0.5);
+      const fx = flipRight ? innerX : innerX + (innerW - fw);
+      ctx.fillStyle = fighter.isDummy ? '#5b7296' : '#e8323e';
+      drawRoundedRect(ctx, fx, innerY, fw, innerH, Math.max(3, r - 2));
       ctx.fill();
+
+      // Faixa de brilho superior estilo Supercell
+      ctx.fillStyle = fighter.isDummy ? 'rgba(186, 208, 238, 0.48)' : 'rgba(255, 148, 152, 0.52)';
+      drawRoundedRect(ctx, fx + 2, innerY + 1.5, Math.max(2, fw - 4), innerH * 0.40, 3);
+      ctx.fill();
+    }
+
+    // Nome do personagem (TRAL / BIRO) limpo e integrado!
+    const nameSize = Math.max(10, Math.round(h * 0.62));
+    ctx.font = `900 ${nameSize}px system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = PALETTE.outline;
+    if (flipRight) {
+      ctx.textAlign = 'right';
+      ctx.strokeText(fighter.name, x + w - 8, y + h * 0.52);
+      ctx.fillStyle = '#fff9e6';
+      ctx.fillText(fighter.name, x + w - 8, y + h * 0.52);
+    } else {
+      ctx.textAlign = 'left';
+      ctx.strokeText(fighter.name, x + 8, y + h * 0.52);
+      ctx.fillStyle = '#fff9e6';
+      ctx.fillText(fighter.name, x + 8, y + h * 0.52);
     }
   }
 }

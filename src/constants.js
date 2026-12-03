@@ -11,11 +11,11 @@ export const STAGE = {
   leftWall: 76,
   rightWall: 764,
   gravity: 1.04,
-  juggleGravity: 0.64, // Gravidade generosa de juggle no ar estilo MvC2 (mais tempo pra subir no Air Rave!)
+  juggleGravity: 0.68, // Mesma gravidade usada no Super Jump -> Tral SEMPRE alcança o Biro na subida!
   walkForwardSpeed: 5.8,
   walkBackSpeed: 4.5,
   jumpVelocity: -18.8,
-  superJumpVelocity: -23.8,
+  superJumpVelocity: -22.6,
   jumpHorizontalSpeed: 6.1,
   dashForwardSpeed: 13.8,
   dashBackSpeed: 11.6,
@@ -50,28 +50,33 @@ export const PALETTE = {
   deckTop: '#f4c44e',
   deckShade: '#d69c29',
   deckTrim: '#203140',
-  outline: '#221324',
+  outline: '#24141e', // Marrom-ameixa quente estilo AFK Journey / Supercell
 
-  // Manequim rosa (estilo Fall Guys + Stick)
-  heroBase: '#ff5c9b',
-  heroShade: '#d63374',
-  heroLight: '#ff9ec4',
+  // TRAL (Herói vermelho vibrante estilo Supercell / AFK Journey)
+  heroBase: '#e8323e',
+  heroShade: '#a61727',
+  heroLight: '#ff8085',
+  heroCheek: '#ff969e',
 
-  // Dummy cinza
-  dummyBase: '#98a6b8',
-  dummyShade: '#6c7a8e',
-  dummyLight: '#c8d3e0',
+  // BIRO (Oponente cinza-ardósia refinado)
+  dummyBase: '#7c8ca3',
+  dummyShade: '#4f5d73',
+  dummyLight: '#bac8db',
 
-  // Impactos e Hyper
-  hitSpark: '#ffe14d',
+  // Ouro/Latão AFK Journey + VFX luminosos (sem contorno interno!)
+  gold: '#f7c33c',
+  goldTrim: '#c88c28',
+  goldLight: '#fff2b0',
+  hitSpark: '#ffdc4d',
   blockSpark: '#3ee6ff',
-  hadoukenOuter: '#ffbe2e',
-  hadoukenInner: '#fff7cc',
-  hyperBg1: '#150d2e',
-  hyperBg2: '#2d1457',
-  hyperRayA: '#ff3b9a',
-  hyperRayB: '#28e7ff',
-  hyperRayC: '#ffcb36'
+  hadoukenOuter: '#ff5226',
+  hadoukenMid: '#ffbe2e',
+  hadoukenInner: '#fffbe6',
+  hyperBg1: '#140a24',
+  hyperBg2: '#271247',
+  hyperRayA: '#e8324e',
+  hyperRayB: '#28d8f5',
+  hyperRayC: '#f7c33c'
 };
 
 /**
@@ -191,11 +196,11 @@ export const MOVES = {
     recovery: 15,
     damage: 88,
     chip: 10,
-    hitstun: 54,
+    hitstun: 58,
     blockstun: 15,
     hitstop: 8,
-    pushback: 2.8,
-    launchY: -22.8,
+    pushback: 2.0,
+    launchY: -20.8,
     isLauncher: true,
     lunge: 4.6,
     meterGain: 14,
@@ -253,11 +258,11 @@ export const MOVES = {
     recovery: 15,
     damage: 86,
     chip: 10,
-    hitstun: 56,
+    hitstun: 60,
     blockstun: 14,
     hitstop: 8,
-    pushback: 2.2,
-    launchY: -23.6,
+    pushback: 1.6,
+    launchY: -21.2,
     isLauncher: true,
     lunge: 3.8,
     meterGain: 15,
@@ -518,13 +523,14 @@ export const MOVES = {
       hitInterval: 2,
       offsetX: 34,
       offsetY: -78,
-      halfHeight: 72,
+      halfHeight: 74,
+      pullDist: 126,
       damage: 7,
       finalDamage: 48,
       chip: 1,
-      hitstun: 26,
+      hitstun: 28,
       blockstun: 14,
-      pushback: 1.4,
+      pushback: 0,
       finalPushback: 16,
       launchY: -15.5
     },

@@ -28,8 +28,8 @@ const btnDismissPortrait = document.getElementById('btn-dismiss-portrait');
 const sound = new SoundFX();
 const renderer = new GameRenderer(canvas);
 
-const hero = new Fighter({ id: 'hero', name: 'RELLIK', x: 280, facing: 1, isDummy: false });
-const dummy = new Fighter({ id: 'dummy', name: 'DUMMY', x: 560, facing: -1, isDummy: true });
+const hero = new Fighter({ id: 'hero', name: 'TRAL', x: 280, facing: 1, isDummy: false });
+const dummy = new Fighter({ id: 'dummy', name: 'BIRO', x: 560, facing: -1, isDummy: true });
 
 // =========================================================
 // OBJECT POOLS PRÉ-ALOCADOS (CARREGA TUDO E REUTILIZA!)
@@ -147,12 +147,19 @@ function spawnParticle(kind, x, y, vx, vy, size, rot, color, life) {
 
 function spawnImpact(x, y, blocked, heavy) {
   const color = blocked ? PALETTE.blockSpark : PALETTE.hitSpark;
-  spawnParticle('ring', x, y, 0, 0, heavy ? 36 : 22, 0, color, 12);
-  const count = heavy ? 9 : 6;
+  const accent = blocked ? '#ffffff' : '#ff4d5a';
+  spawnParticle('ring', x, y, 0, 0, heavy ? 40 : 24, 0, color, 13);
+  if (heavy) {
+    spawnParticle('ring', x, y, 0, 0, 26, 0, '#ffffff', 9);
+    spawnParticle('star4', x, y, 0, 0, 22, 0.2, '#ffffff', 10);
+  }
+  const count = heavy ? 10 : 6;
   for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-    const speed = (heavy ? 5.6 : 3.8) + Math.random() * 4.2;
-    spawnParticle('spark', x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, heavy ? 11 : 8, angle, i % 2 === 0 ? color : '#ffffff', 14);
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+    const speed = (heavy ? 6.0 : 4.0) + Math.random() * 4.4;
+    const kind = i % 3 === 0 ? 'star4' : 'petal';
+    const c = i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? color : accent;
+    spawnParticle(kind, x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, heavy ? 12 : 8.5, angle, c, 14);
   }
 }
 
@@ -236,6 +243,7 @@ function registerHitOnDummy(hitSpec, impactX, impactY, moveTag) {
       sound.playLauncher(impactX);
       sound.playVoice('voice_hurt_heavy', impactX);
       hero.canSuperJumpCancel = true;
+      hero.canSuperJumpCancelTimer = 34;
       state.launcherHintTimer = 48;
     } else if (hitSpec.isHyperFinish) {
       sound.playHyperFinish(impactX);
@@ -434,6 +442,13 @@ function stepSimulation() {
     if (hero.moveFrame < m.startup) {
       beamState.phase = 'charge';
       beamState.progress = hero.moveFrame / m.startup;
+      // Vórtice de sucção já na carga: puxa o Biro suavemente pra frente do Tral!
+      const pullTargetX = Math.max(STAGE.leftWall, Math.min(STAGE.rightWall, hero.x + hero.facing * b.pullDist));
+      dummy.x += (pullTargetX - dummy.x) * 0.12;
+      if (state.tick % 2 === 0) {
+        const ang = Math.random() * Math.PI * 2;
+        spawnParticle('star4', beamState.x + Math.cos(ang) * 76, beamState.y + Math.sin(ang) * 56, -Math.cos(ang) * 7, -Math.sin(ang) * 5, 9, ang, '#f7c33c', 10);
+      }
     } else if (hero.moveFrame < m.startup + m.active) {
       beamState.phase = 'fire';
       beamState.progress = (hero.moveFrame - m.startup) / m.active;
@@ -441,19 +456,25 @@ function stepSimulation() {
       state.shakeStrength = Math.max(state.shakeStrength, 5.5);
       triggerTableShake(0.95, 10);
 
-      // Faíscas correndo pelo feixe
+      // Sucção contínua durante o feixe (antes do 48º hit final): puxa o Biro pro coração do raio!
+      const idealPullX = Math.max(STAGE.leftWall, Math.min(STAGE.rightWall, hero.x + hero.facing * b.pullDist));
+      if (hero.beamHitsDealt < b.totalHits) {
+        dummy.x += (idealPullX - dummy.x) * 0.08;
+      }
+
+      // Estrelas luminosas correndo pelo feixe
       if (state.tick % 2 === 0) {
-        const sparkX = beamState.x + beamState.facing * (40 + Math.random() * 560);
+        const sparkX = beamState.x + beamState.facing * (36 + Math.random() * 540);
         const sparkY = beamState.y + (Math.random() - 0.5) * b.halfHeight * 1.4;
-        spawnParticle('spark', sparkX, sparkY, beamState.facing * 14, (Math.random() - 0.5) * 3, 12, 0, state.tick % 4 === 0 ? '#ffffff' : '#28e7ff', 8);
+        spawnParticle(state.tick % 4 === 0 ? 'star4' : 'petal', sparkX, sparkY, beamState.facing * 14, (Math.random() - 0.5) * 3, 12, 0, state.tick % 4 === 0 ? '#fff2b0' : '#f7c33c', 9);
       }
 
       if (hero.beamHitCooldown > 0) hero.beamHitCooldown--;
       if (hero.beamHitsDealt < b.totalHits && hero.beamHitCooldown <= 0) {
-        // Verifica se o dummy está na frente do canhão e dentro da faixa vertical do feixe
+        // Verifica se o Biro está à frente (ou colado!) dentro da faixa vertical do feixe
         const dBox = dummy.hurtbox;
-        const beamLeft = beamState.facing === 1 ? beamState.x - 10 : -180;
-        const beamRight = beamState.facing === 1 ? STAGE.width + 180 : beamState.x + 10;
+        const beamLeft = beamState.facing === 1 ? hero.x - 24 : -180;
+        const beamRight = beamState.facing === 1 ? STAGE.width + 180 : hero.x + 24;
         projRect.x = beamLeft;
         projRect.y = beamState.y - b.halfHeight;
         projRect.w = beamRight - beamLeft;
@@ -472,7 +493,9 @@ function stepSimulation() {
               hitstun: b.hitstun,
               blockstun: b.blockstun,
               hitstop: isFinalHit ? 14 : 0,
-              pushback: isFinalHit ? b.finalPushback : b.pushback,
+              pushback: isFinalHit ? b.finalPushback : 0,
+              pullToX: isFinalHit ? undefined : idealPullX,
+              pullToY: isFinalHit ? undefined : Math.min(STAGE.floorY, hero.y - 4),
               launchY: isFinalHit ? b.launchY : 0,
               knockdown: isFinalHit,
               meterGain: 0,
@@ -482,7 +505,7 @@ function stepSimulation() {
               isHyperFinish: isFinalHit,
               quietAudio: !isFinalHit && (hero.beamHitsDealt % 3 !== 1)
             },
-            dummy.x - beamState.facing * 12,
+            dummy.x - beamState.facing * 10,
             Math.max(dBox.y + 18, Math.min(dBox.y + dBox.h - 18, beamState.y + (Math.random() - 0.5) * 44)),
             isFinalHit ? 'MEGA OPTIC FINISH!!' : 'MEGA OPTIC BLAST!!'
           );
