@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rellik-fight-v0.8.6';
+const CACHE_NAME = 'rellik-fight-v0.8.7';
 const ASSETS = [
   './',
   './index.html',

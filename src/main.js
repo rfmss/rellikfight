@@ -739,11 +739,23 @@ function loop(now) {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) {
+  if (document.hidden) {
+    sound.pauseBgm();
+  } else {
     lastTime = performance.now();
     accumulator = 0;
+    if (sound.ctx && sound.enabled) {
+      sound.resumeBgm();
+    }
   }
 });
+
+// Garante destravar AudioContext + BGM aleatória no primeiro toque/tecla em qualquer ponto da tela
+const unlockOnFirstGesture = () => {
+  if (sound.enabled) sound.unlock();
+};
+window.addEventListener('pointerdown', unlockOnFirstGesture, { passive: true });
+window.addEventListener('keydown', unlockOnFirstGesture, { passive: true });
 
 // =========================================================
 // BARRA SUPERIOR, EDITOR DE HUD, ORIENTAÇÃO E PWA

@@ -9,8 +9,21 @@
 import { STAGE } from './constants.js';
 
 const SFX_MASTER_GAIN = 0.75;
-const BGM_MASTER_GAIN = 0.45;
+const BGM_MASTER_GAIN = 0.42;
 const CHANNEL_POOL_SIZE = 12;
+
+export const BGM_TRACKS = [
+  {
+    id: 'rage_against_it_all',
+    title: 'Rage Against It All',
+    url: './assets/bgm/rage-against-it-all.mp3'
+  },
+  {
+    id: 'rage_against_it_all_2',
+    title: 'Rage Against It All 2.0',
+    url: './assets/bgm/rage-against-it-all-2.mp3'
+  }
+];
 
 export const SFX_MANIFEST = {
   // Movimentação
@@ -96,6 +109,11 @@ export class AudioManager {
     this.channels = [];
     this.bgmSource = null;
     this.bgmBuffer = null;
+    this.bgmTrack = BGM_TRACKS[Math.floor(Math.random() * BGM_TRACKS.length)];
+    this.bgmEl = null;
+    this.bgmMediaNode = null;
+    this.bgmPlaying = false;
+    this.bgmStartPending = false;
 
     this.loadingStarted = false;
     this.enabled = true;
@@ -163,6 +181,10 @@ export class AudioManager {
       this.loadingStarted = true;
       this._preloadAll();
     }
+
+    if (this.enabled && !this.bgmPlaying && !this.bgmStartPending) {
+      this.startBgm();
+    }
   }
 
   _preloadAll() {
@@ -209,6 +231,11 @@ export class AudioManager {
     this.enabled = Boolean(value);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setValueAtTime(this.enabled ? 1.0 : 0, this.ctx.currentTime);
+    }
+    if (!this.enabled) {
+      this.pauseBgm();
+    } else if (this.ctx) {
+      this.resumeBgm();
     }
   }
 
@@ -309,29 +336,99 @@ export class AudioManager {
     g.linearRampToValueAtTime(BGM_MASTER_GAIN, now + holdSec + 0.35);
   }
 
-  // Pronto para trilha/ambiente em loop quando for adicionado
-  async playBgm(url) {
-    if (!this.ctx || !this.bgmBus) return false;
-    try {
-      const res = await fetch(url);
-      if (!res.ok) return false;
-      const arr = await res.arrayBuffer();
-      const decoded = await this.ctx.decodeAudioData(arr);
-      this.stopBgm();
-      this.bgmBuffer = decoded;
-      const src = this.ctx.createBufferSource();
-      src.buffer = decoded;
-      src.loop = true;
-      src.connect(this.bgmBus);
-      src.start(this.ctx.currentTime);
-      this.bgmSource = src;
+  _ensureBgmElement() {
+    if (this.bgmEl || typeof Audio === 'undefined') return this.bgmEl;
+    const el = new Audio();
+    el.loop = true;
+    el.preload = 'auto';
+    el.src = this.bgmTrack ? this.bgmTrack.url : BGM_TRACKS[0].url;
+    this.bgmEl = el;
+
+    if (this.ctx && this.bgmBus && typeof this.ctx.createMediaElementSource === 'function') {
+      try {
+        this.bgmMediaNode = this.ctx.createMediaElementSource(el);
+        this.bgmMediaNode.connect(this.bgmBus);
+        el.volume = 1.0;
+      } catch (_) {
+        el.volume = BGM_MASTER_GAIN;
+      }
+    } else {
+      el.volume = BGM_MASTER_GAIN;
+    }
+    return el;
+  }
+
+  // Inicia a música sorteada para esta sessão via streaming leve (sem estourar RAM no mobile!)
+  startBgm() {
+    if (!this.enabled || !this.bgmTrack) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    const el = this._ensureBgmElement();
+    if (!el) return false;
+    if (!el.paused) {
+      this.bgmPlaying = true;
       return true;
+    }
+    if (this.bgmStartPending) return false;
+
+    this.bgmStartPending = true;
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          this.bgmStartPending = false;
+          this.bgmPlaying = !el.paused;
+        })
+        .catch(() => {
+          this.bgmStartPending = false;
+          this.bgmPlaying = false;
+        });
+    } else {
+      this.bgmStartPending = false;
+      this.bgmPlaying = !el.paused;
+    }
+    return true;
+  }
+
+  pauseBgm() {
+    this.bgmStartPending = false;
+    this.bgmPlaying = false;
+    if (this.bgmEl && !this.bgmEl.paused) {
+      try {
+        this.bgmEl.pause();
+      } catch (_) {}
+    }
+  }
+
+  resumeBgm() {
+    if (!this.enabled) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    this.startBgm();
+  }
+
+  // Permite trocar manualmente para uma URL de BGM específica, mantendo streaming leve
+  async playBgm(url) {
+    const el = this._ensureBgmElement();
+    if (!el) return false;
+    try {
+      this.pauseBgm();
+      el.src = url;
+      el.currentTime = 0;
+      return this.startBgm();
     } catch (_) {
       return false;
     }
   }
 
   stopBgm() {
+    this.pauseBgm();
+    if (this.bgmEl) {
+      try {
+        this.bgmEl.currentTime = 0;
+      } catch (_) {}
+    }
     if (this.bgmSource) {
       try {
         this.bgmSource.stop();
