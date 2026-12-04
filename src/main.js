@@ -1,6 +1,6 @@
 // Rellik Fight v0.2 — Motor 60Hz Zero-GC (Object Pooling, Visibility Pause, Air Rave MvC2, Hyper Drama e Editor de HUD)
 
-import { CHARACTERS, DUMMY_MODES, PALETTE, STAGE, STEP } from './constants.js';
+import { CHARACTERS, DUMMY_MODES, FPS, PALETTE, ROUND_TIME_FRAMES, ROUND_TIME_SECONDS, STAGE, STEP } from './constants.js';
 import { SoundFX } from './audio.js';
 import { InputController } from './input.js';
 import { HudEditor } from './hud-editor.js';
@@ -18,6 +18,7 @@ const hudEditorPanel = document.getElementById('hud-editor-panel');
 const btnDummyMode = document.getElementById('btn-dummy-mode');
 const dummyModeLabel = document.getElementById('dummy-mode-label');
 const btnAutoChain = document.getElementById('btn-auto-chain');
+const btnRoundReset = document.getElementById('btn-round-reset');
 const btnEditHud = document.getElementById('btn-edit-hud');
 const btnHitbox = document.getElementById('btn-hitbox');
 const btnVibrate = document.getElementById('btn-vibrate');
@@ -96,6 +97,14 @@ const state = {
     callout: '',
     displayTimer: 0,
     popScale: 0
+  },
+  timer: {
+    seconds: ROUND_TIME_SECONDS,
+    framesLeft: ROUND_TIME_FRAMES,
+    timeOver: false,
+    timeOverTimer: 0,
+    winnerText: '',
+    urgentPulse: 0
   }
 };
 
@@ -130,8 +139,53 @@ input = new InputController({
 input.setPreset(hudEditor.preset);
 
 input.onAction = (action) => {
+  if (state.timer.timeOver) return;
   input.enqueueAction(action, state.tick);
 };
+
+function resetRound() {
+  hero.resetForRound(280, 1);
+  dummy.resetForRound(560, -1);
+
+  for (let i = 0; i < PROJECTILE_POOL_SIZE; i++) {
+    projectiles[i].active = false;
+  }
+  for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+    particles[i].active = false;
+  }
+
+  state.hitstop = 0;
+  state.superFreeze = 0;
+  state.hyperBgTimer = 0;
+  state.superBannerTimer = 0;
+  state.hyperFinishTimer = 0;
+  state.launcherHintTimer = 0;
+  state.shakeFrames = 0;
+  state.shakeStrength = 0;
+  state.tableShake = 0;
+  state.tableShakeStrength = 0;
+  state.opticBeam.active = false;
+  state.opticBeam.phase = 'off';
+  state.opticBeam.progress = 0;
+
+  state.combo.hits = 0;
+  state.combo.damage = 0;
+  state.combo.callout = '';
+  state.combo.displayTimer = 0;
+  state.combo.popScale = 0;
+
+  state.timer.seconds = ROUND_TIME_SECONDS;
+  state.timer.framesLeft = ROUND_TIME_FRAMES;
+  state.timer.timeOver = false;
+  state.timer.timeOverTimer = 0;
+  state.timer.winnerText = '';
+  state.timer.urgentPulse = 0;
+
+  if (input && input.buffer) {
+    input.buffer.length = 0;
+  }
+  input.updateSuperReadyUI(hero.superMeter >= 100);
+}
 
 // =========================================================
 // FUNÇÕES DE POOL DE PARTÍCULAS E PROJÉTEIS (ZERO ALOCAÇÃO)
@@ -402,6 +456,7 @@ function stepSimulation() {
   if (state.hyperFinishTimer > 0) state.hyperFinishTimer--;
   if (state.launcherHintTimer > 0) state.launcherHintTimer--;
   if (state.combo.displayTimer > 0) state.combo.displayTimer--;
+  if (state.timer.urgentPulse > 0) state.timer.urgentPulse--;
   state.combo.popScale *= 0.82;
 
   for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
@@ -415,9 +470,51 @@ function stepSimulation() {
     if (pt.life <= 0) pt.active = false;
   }
 
+  // Fim de tempo (TIME OVER!): exibe resultado e reinicia o round de 99s automaticamente
+  if (state.timer.timeOver) {
+    state.timer.timeOverTimer--;
+    if (state.timer.timeOverTimer <= 0) {
+      resetRound();
+    }
+    return;
+  }
+
   if (state.superFreeze > 0) {
     state.superFreeze--;
     return;
+  }
+
+  // Cronômetro oficial de 99s (60Hz fixos; pausa durante Super Freeze estilo MvC2!)
+  if (state.timer.framesLeft > 0) {
+    state.timer.framesLeft--;
+    const nextSec = Math.ceil(state.timer.framesLeft / FPS);
+    if (nextSec !== state.timer.seconds) {
+      state.timer.seconds = nextSec;
+      if (nextSec > 0 && nextSec <= 10) {
+        state.timer.urgentPulse = 14;
+      }
+      if (nextSec > 0 && nextSec <= 5) {
+        sound.playTimerTick();
+      }
+      if (nextSec <= 0) {
+        state.timer.timeOver = true;
+        state.timer.timeOverTimer = 150;
+        state.timer.winnerText = hero.hp > dummy.hp
+          ? `${hero.name} VENCEU!`
+          : dummy.hp > hero.hp
+            ? `${dummy.name} VENCEU!`
+            : 'EMPATE!';
+        state.opticBeam.active = false;
+        state.opticBeam.phase = 'off';
+        for (let i = 0; i < PROJECTILE_POOL_SIZE; i++) {
+          projectiles[i].active = false;
+        }
+        state.shakeFrames = Math.max(state.shakeFrames, 8);
+        state.shakeStrength = Math.max(state.shakeStrength, 5);
+        sound.playTimeOver();
+        return;
+      }
+    }
   }
 
   if (state.hitstop > 0) {
@@ -671,6 +768,14 @@ btnAutoChain.addEventListener('click', () => {
   btnAutoChain.setAttribute('aria-pressed', String(autoChainOn));
   sound.playToggle(autoChainOn);
 });
+
+if (btnRoundReset) {
+  btnRoundReset.addEventListener('click', () => {
+    sound.unlock();
+    resetRound();
+    sound.playUiConfirm();
+  });
+}
 
 btnEditHud.addEventListener('click', () => {
   sound.unlock();

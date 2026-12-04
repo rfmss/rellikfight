@@ -76,6 +76,55 @@ export class Fighter {
     this._activeHitbox = { x: 0, y: 0, w: 0, h: 0 };
   }
 
+  resetForRound(x, facing) {
+    this.x = x;
+    this.y = STAGE.floorY;
+    this.vx = 0;
+    this.vy = 0;
+    this.facing = facing;
+
+    this.hp = this.maxHp;
+    this.displayHp = this.maxHp;
+    this.superMeter = this.isDummy ? 0 : 100;
+
+    this.state = 'IDLE';
+    this.stateFrame = 0;
+    this.stunFrames = 0;
+    this.crouching = false;
+
+    this.currentMove = null;
+    this.moveFrame = 0;
+    this.moveHasHit = false;
+    this.moveHitConnected = false;
+    this.projectileSpawned = false;
+    this.beamHitsDealt = 0;
+    this.beamHitCooldown = 0;
+    this.canSuperJumpCancel = false;
+    this.canSuperJumpCancelTimer = 0;
+    this.isSuperJumping = false;
+    this.pendingGroundBounce = false;
+    this.airSuspendFrames = 0;
+    this.airAttacksUsed = 0;
+    this.airFloatCount = 0;
+
+    this.dashFrames = 0;
+    this.rollFrames = 0;
+    for (let i = 0; i < this.afterimages.length; i++) {
+      this.afterimages[i].active = false;
+      this.afterimages[i].alpha = 0;
+    }
+
+    this.scaleX = 1;
+    this.scaleY = 1;
+    this.hitFlash = 0;
+    this.guardActive = false;
+    this.guardCrouching = false;
+    this.twoFingerGuard = false;
+    this.regenDelay = 0;
+    this.dummyBlockTimer = this.dummyMode === 'MISTO' ? 60 : 0;
+    this.dummyCrouchBlock = false;
+  }
+
   get grounded() {
     return this.y >= STAGE.floorY - 0.5;
   }

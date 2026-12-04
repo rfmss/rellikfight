@@ -536,6 +536,37 @@ export class AudioManager {
       this.playUiCursor();
     }
   }
+
+  playTimerTick() {
+    this._playSample('ui_cursor', {
+      volume: 0.34,
+      rate: 1.18,
+      pitchMin: 1.0,
+      pitchMax: 1.0,
+      volMin: 1.0,
+      volMax: 1.0
+    });
+  }
+
+  playTimeOver() {
+    this._playSample('special_clash', {
+      volume: 0.72,
+      rate: 0.80,
+      pitchMin: 0.99,
+      pitchMax: 1.01,
+      volMin: 1.0,
+      volMax: 1.0
+    });
+    this._playSample('ui_confirm', {
+      volume: 0.56,
+      rate: 0.86,
+      pitchMin: 1.0,
+      pitchMax: 1.0,
+      volMin: 1.0,
+      volMax: 1.0
+    });
+    this.duckBgm(1.4, 0.30);
+  }
 }
 
 // Mantém compatibilidade com importações existentes

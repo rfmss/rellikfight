@@ -1903,50 +1903,67 @@ export class GameRenderer {
   _drawHUD(ctx, cw, ch, state) {
     const padX = Math.max(14, cw * 0.035);
     const topY = Math.max(12, ch * 0.036);
-    const barW = (cw - padX * 2 - 48) * 0.5;
     const barH = Math.max(16, ch * 0.042);
+    const timerW = Math.max(54, Math.round(barH * 2.8));
+    const timerH = Math.max(30, Math.round(barH * 1.62));
+    const barW = (cw - padX * 2 - timerW - 14) * 0.5;
 
     ctx.save();
 
     this._drawHealthBar(ctx, padX, topY, barW, barH, state.hero, false);
     this._drawHealthBar(ctx, cw - padX - barW, topY, barW, barH, state.dummy, true);
 
-    // Medalhão central VS dourado AFK Journey + Supercell (stroke só por fora!)
-    const vx = cw * 0.5;
-    const vy = topY + barH * 0.5;
-    const vr = Math.max(16, barH * 0.92);
+    // Cronômetro central de 99s estilo AFK Journey + Supercell (100% chapado, stroke só por fora!)
+    const timer = state.timer || { seconds: 99, timeOver: false, urgentPulse: 0 };
+    const secs = Math.max(0, Math.min(99, Math.floor(timer.seconds)));
+    const secStr = secs < 10 ? `0${secs}` : `${secs}`;
+    const isUrgent = secs <= 10 && secs > 0;
+    const isTimeOver = Boolean(timer.timeOver);
+    const isFrozen = state.superFreeze > 0;
+    const pulseScale = isUrgent ? 1 + (timer.urgentPulse / 14) * 0.14 : 1;
+
+    const tx = cw * 0.5;
+    const ty = topY + barH * 0.52;
+    const tw = timerW;
+    const th = timerH;
+    const tr = Math.max(8, Math.round(th * 0.28));
+
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.scale(pulseScale, pulseScale);
+
+    // 1. Stroke externo único
     ctx.fillStyle = PALETTE.outline;
-    ctx.beginPath();
-    ctx.moveTo(vx, vy - vr - 3);
-    ctx.lineTo(vx + vr + 3, vy);
-    ctx.lineTo(vx, vy + vr + 3);
-    ctx.lineTo(vx - vr - 3, vy);
-    ctx.closePath();
+    drawRoundedRect(ctx, -tw * 0.5 - 3, -th * 0.5 - 3, tw + 6, th + 6, tr + 2.5);
     ctx.fill();
 
-    ctx.fillStyle = PALETTE.gold;
-    ctx.beginPath();
-    ctx.moveTo(vx, vy - vr);
-    ctx.lineTo(vx + vr, vy);
-    ctx.lineTo(vx, vy + vr);
-    ctx.lineTo(vx - vr, vy);
-    ctx.closePath();
+    // 2. Moldura dourada/latão (pisca rubi nos últimos 10s!)
+    const urgentBlink = (isUrgent && state.tick % 16 < 8) || isTimeOver;
+    ctx.fillStyle = urgentBlink ? '#ff4054' : isFrozen ? PALETTE.goldLight : PALETTE.gold;
+    drawRoundedRect(ctx, -tw * 0.5, -th * 0.5, tw, th, tr);
     ctx.fill();
 
-    ctx.fillStyle = '#24141e';
-    ctx.beginPath();
-    ctx.moveTo(vx, vy - vr + 3.5);
-    ctx.lineTo(vx + vr - 3.5, vy);
-    ctx.lineTo(vx, vy + vr - 3.5);
-    ctx.lineTo(vx - vr + 3.5, vy);
-    ctx.closePath();
+    // 3. Miolo ameixa escuro
+    ctx.fillStyle = urgentBlink ? '#3d1020' : '#1b1124';
+    drawRoundedRect(ctx, -tw * 0.5 + 3, -th * 0.5 + 3, tw - 6, th - 6, Math.max(4, tr - 2.5));
     ctx.fill();
 
-    ctx.fillStyle = PALETTE.goldLight;
-    ctx.font = `900 ${Math.max(10, Math.round(barH * 0.62))}px system-ui, sans-serif`;
+    // 4. Filete superior chapado de brilho sutil (estilo Supercell, sem gradiente!)
+    ctx.fillStyle = urgentBlink ? 'rgba(255, 128, 140, 0.22)' : 'rgba(255, 242, 176, 0.14)';
+    drawRoundedRect(ctx, -tw * 0.5 + 5, -th * 0.5 + 4, tw - 10, Math.max(4, (th - 8) * 0.34), 3);
+    ctx.fill();
+
+    // 5. Dígitos grandes 99..00 com contorno externo nítido
+    const timerFontSize = Math.max(16, Math.round(th * 0.68));
+    ctx.font = `900 ${timerFontSize}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('VS', vx, vy + 1);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = PALETTE.outline;
+    ctx.strokeText(secStr, 0, 1.5);
+    ctx.fillStyle = isTimeOver ? '#ff525e' : isUrgent ? (state.tick % 16 < 8 ? '#fffdf4' : '#ff6b78') : PALETTE.goldLight;
+    ctx.fillText(secStr, 0, 1.5);
+    ctx.restore();
 
     // Barra de Especial estilo Supercell / AFK Journey (moldura latão + brilho interno sem stroke!)
     const superY = topY + barH + 7;
@@ -2055,6 +2072,43 @@ export class GameRenderer {
       ctx.strokeText(text, 0, 1);
       ctx.fillStyle = isFinish ? '#fffdf4' : PALETTE.goldLight;
       ctx.fillText(text, 0, 1);
+      ctx.restore();
+    }
+
+    // Banner Monumental TIME OVER! (quando a minutagem de 99s zera)
+    if (state.timer && state.timer.timeOver) {
+      ctx.save();
+      ctx.translate(cw * 0.5, ch * 0.36);
+      ctx.rotate(-0.025);
+
+      ctx.fillStyle = 'rgba(24, 12, 42, 0.92)';
+      ctx.fillRect(-cw * 0.58, -36, cw * 1.16, 72);
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillRect(-cw * 0.58, -36, cw * 1.16, 4);
+      ctx.fillRect(-cw * 0.58, 32, cw * 1.16, 4);
+
+      ctx.fillStyle = PALETTE.goldLight;
+      drawFourPointStar(ctx, -cw * 0.30, -4, 13, 4.2, state.tick * 0.1);
+      drawFourPointStar(ctx, cw * 0.30, -4, 13, 4.2, -state.tick * 0.1);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const titleSize = Math.max(22, Math.round(ch * 0.084));
+      ctx.font = `900 italic ${titleSize}px system-ui, sans-serif`;
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = PALETTE.outline;
+      ctx.strokeText('TIME OVER!', 0, -6);
+      ctx.fillStyle = PALETTE.goldLight;
+      ctx.fillText('TIME OVER!', 0, -6);
+
+      if (state.timer.winnerText) {
+        const subSize = Math.max(12, Math.round(ch * 0.038));
+        ctx.font = `900 ${subSize}px system-ui, sans-serif`;
+        ctx.lineWidth = 4;
+        ctx.strokeText(state.timer.winnerText, 0, 21);
+        ctx.fillStyle = '#3ee6ff';
+        ctx.fillText(state.timer.winnerText, 0, 21);
+      }
       ctx.restore();
     }
 

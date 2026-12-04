@@ -2,6 +2,8 @@
 
 export const FPS = 60;
 export const STEP = 1 / FPS;
+export const ROUND_TIME_SECONDS = 99;
+export const ROUND_TIME_FRAMES = ROUND_TIME_SECONDS * FPS;
 
 export const STAGE = {
   width: 840,
