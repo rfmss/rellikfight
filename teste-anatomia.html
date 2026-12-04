@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Rellik Fight — Template Mo.co (5.2 Cabeças × Postura MK no Balão)</title>
+  <title>Rellik Fight — Manequim Mo.co (Shape da Menina da Frente × Postura MK)</title>
   <style>
     * {
       box-sizing: border-box;
@@ -73,18 +73,19 @@
   <canvas id="stage"></canvas>
 
   <div class="hint">
-    <span>TEMPLATE MO.CO (5.2 CABEÇAS × MK NO BALÃO)</span>
+    <span>MANEQUIM MO.CO (~6 CABEÇAS × POSTURA MK)</span>
     <button id="btn-xray" class="pill-btn" type="button">VER BOLAS</button>
   </div>
 
   <script>
     // =========================================================================
-    // TEMPLATE ANATÔMICO MO.CO (REF: MENINOS MO.CO ~5.2 CABEÇAS) × POSTURA MK
-    // - Proporção jovem atlética e esguia: pernas longas (~52% da altura),
-    //   cintura enxuta, peito 3/4 aberto, pescoço visível, cabeça compacta
-    //   com queixo anguloso suave e rosto virado de lado pro oponente (+X).
-    // - 100% lógica "bolas de sinuca dentro de um balão":
-    //   contorno externo único e ZERO strokes internos!
+    // MANEQUIM MO.CO (PROPORÇÕES EXATAS DA MENINA DA FRENTE) × POSTURA MK
+    // - ~6 cabeças de altura total (~208px):
+    //   • Pernas longuíssimas e esguias (~56% da altura!), SEM abrir joelho pra fora
+    //     (ambos joelhos apontam naturalmente pra frente/oponente!)
+    //   • Cintura bem fina, quadril desenhado, ombros estreitos/atléticos, pescoço fino
+    //   • Tornozelos e pulsos bem finos contrastando com MÃOS angulares e PÉS marcados (mo.co!)
+    //   • 100% lógica "bolas de sinuca no balão": contorno externo único, ZERO strokes internos!
     // =========================================================================
 
     const canvas = document.getElementById('stage');
@@ -103,28 +104,27 @@
     });
     canvas.addEventListener('click', toggleXray);
 
-    // Paleta limpa 100% chapada (mo.co / Supercell)
+    // Paleta de manequim neutra/quente 100% chapada (fácil de ler volumes antes das roupas!)
     const COL = {
       bgTop: '#192136',
       bgMid: '#222d47',
       floor: '#2b3650',
       floorLine: '#3d4c6e',
-      shadowFloor: 'rgba(11, 9, 20, 0.46)',
+      shadowFloor: 'rgba(11, 9, 20, 0.45)',
 
-      outline: '#22121f',     // Contorno externo único elegante e firme
-      base: '#e84552',        // Massa base do template liso (pronto para receber skins!)
-      shade: '#b32439',       // Sombra cel-shaded / profundidade do lado distante
-      deepShade: '#82152a',   // Sombra projetada suave (separa braço do tronco sem stroke!)
-      light: '#ff8a93',       // Rim light nítido estilo mo.co
-      spec: '#ffd0d4',        // Brilho especular limpo
-      cheek: '#ff969e'
+      outline: '#22121f',     // Contorno externo único elegante
+      base: '#e84d5b',        // Corpo base manequim
+      shade: '#b3283d',       // Sombra cel-shaded / lado distante
+      deepShade: '#80172b',   // Sombra projetada suave (separa braço do tronco sem stroke!)
+      light: '#ff9099',       // Rim light nítido estilo mo.co
+      spec: '#ffd4d8'         // Brilho especular limpo
     };
 
     // Buffers offscreen pré-alocados (Zero-GC!)
-    const BUF_W = 360;
-    const BUF_H = 360;
-    const BUF_OX = 172;
-    const BUF_OY = 312;
+    const BUF_W = 380;
+    const BUF_H = 380;
+    const BUF_OX = 186;
+    const BUF_OY = 330;
 
     const bodyBuf = document.createElement('canvas');
     bodyBuf.width = BUF_W;
@@ -136,15 +136,14 @@
     nearArmBuf.height = BUF_H;
     const actx = nearArmBuf.getContext('2d');
 
-    // Cinemática inversa 2-ossos (Zero-GC)
     function solveTwoBone(sx, sy, ex, ey, l1, l2, bendDir, out) {
       const dx = ex - sx;
       const dy = ey - sy;
       let dist = Math.hypot(dx, dy) || 0.001;
       let a = l1;
       let b = l2;
-      if (dist > (l1 + l2) * 0.99) {
-        const s = dist / ((l1 + l2) * 0.99);
+      if (dist > (l1 + l2) * 0.994) {
+        const s = dist / ((l1 + l2) * 0.994);
         a *= s;
         b *= s;
       } else if (dist < Math.abs(l1 - l2) + 2) {
@@ -157,7 +156,6 @@
       out.y = sy + Math.sin(jointAngle) * a;
     }
 
-    // Ponte tangente orgânica envolvendo duas bolas de sinuca no balão
     function fillBallBridge(c, x1, y1, r1, x2, y2, r2, bulge) {
       const dx = x2 - x1;
       const dy = y2 - y1;
@@ -206,26 +204,28 @@
       c.fill();
     }
 
-    // Membro esguio com afilamento natural (3 bolas + 2 pontes tangentes)
-    function fillBalloonLimb(c, sx, sy, sr, mx, my, mr, ex, ey, er, pad, bulgeA, bulgeB) {
+    // Membro fino e bem desenhado estilo mo.co (braço -> cotovelo fino -> antebraço -> pulso bem fino!)
+    function fillMocoArm(c, s, m, fore, e, pad) {
       const p = pad || 0;
-      fillCircle(c, sx, sy, sr + p);
-      fillCircle(c, mx, my, mr + p);
-      fillCircle(c, ex, ey, er + p);
-      fillBallBridge(c, sx, sy, sr + p, mx, my, mr + p, bulgeA);
-      fillBallBridge(c, mx, my, mr + p, ex, ey, er + p, bulgeB);
+      fillCircle(c, s.x, s.y, s.r + p);
+      fillCircle(c, m.x, m.y, m.r + p);
+      fillCircle(c, fore.x, fore.y, fore.r + p);
+      fillCircle(c, e.x, e.y, e.r + p);
+      fillBallBridge(c, s.x, s.y, s.r + p, m.x, m.y, m.r + p, 0.08);
+      fillBallBridge(c, m.x, m.y, m.r + p, fore.x, fore.y, fore.r + p, -0.02);
+      fillBallBridge(c, fore.x, fore.y, fore.r + p, e.x, e.y, e.r + p, 0.09);
     }
 
-    // Perna mo.co com 4 bolas: quadril -> joelho -> panturrilha sutil -> tornozelo fino!
-    function fillBalloonLeg(c, s, m, calf, e, pad) {
+    // Perna longuíssima e elegante (ref menina da frente: coxa esguia -> joelho fino -> panturrilha sutil -> tornozelo fininho!)
+    function fillMocoLeg(c, s, m, calf, e, pad) {
       const p = pad || 0;
       fillCircle(c, s.x, s.y, s.r + p);
       fillCircle(c, m.x, m.y, m.r + p);
       fillCircle(c, calf.x, calf.y, calf.r + p);
       fillCircle(c, e.x, e.y, e.r + p);
-      fillBallBridge(c, s.x, s.y, s.r + p, m.x, m.y, m.r + p, 0.06);
-      fillBallBridge(c, m.x, m.y, m.r + p, calf.x, calf.y, calf.r + p, -0.02);
-      fillBallBridge(c, calf.x, calf.y, calf.r + p, e.x, e.y, e.r + p, 0.08);
+      fillBallBridge(c, s.x, s.y, s.r + p, m.x, m.y, m.r + p, 0.08);
+      fillBallBridge(c, m.x, m.y, m.r + p, calf.x, calf.y, calf.r + p, -0.03);
+      fillBallBridge(c, calf.x, calf.y, calf.r + p, e.x, e.y, e.r + p, 0.12);
     }
 
     function drawRoundedRect(c, x, y, w, h, r) {
@@ -239,207 +239,277 @@
       c.closePath();
     }
 
-    // Punho fechado proporcional estilo mo.co (ágil e firme, não bolona!)
-    function fillFist(c, x, y, angle, size, pad) {
-      const s = size;
+    // =========================================================================
+    // MÃO ANATÔMICA ESTILIZADA (MO.CO): pulso fino -> dorso angular -> bloco
+    // dos dedos dobrados (planos limpos!) + polegar bem articulado na silhueta!
+    // =========================================================================
+    function fillAnatomicFist(c, x, y, angle, scale, pad) {
+      const s = scale;
       const p = pad || 0;
       c.save();
       c.translate(x, y);
       c.rotate(angle);
 
-      drawRoundedRect(c, -s * 0.62 - p, -s * 0.64 - p, s * 1.46 + p * 2, s * 1.28 + p * 2, s * 0.52 + p);
-      c.fill();
+      // Polígono angular-suave da mão fechada (dorso reto + plano dos nós + palma inferior!)
+      const drawPoly = (pts) => {
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) {
+          c.lineTo(pts[i][0], pts[i][1]);
+        }
+        c.closePath();
+      };
 
-      // Polegar encaixado marcando silhueta de punho
-      c.beginPath();
-      c.ellipse(s * 0.08, -s * 0.58, s * 0.42 + p, s * 0.28 + p, -0.24, 0, Math.PI * 2);
+      // Base da palma + bloco dos dedos fechados com planos limpos (Supercell / mo.co)
+      const handPts = [
+        [-4.2 * s, -3.4 * s], // Pulso superior
+        [ 3.6 * s, -4.6 * s], // Nó do indicador (topo do punho!)
+        [ 7.4 * s, -2.4 * s], // Falange média superior
+        [ 7.6 * s,  1.8 * s], // Falange média inferior
+        [ 4.4 * s,  4.8 * s], // Base do mindinho / lateral da palma
+        [-3.4 * s,  4.0 * s]  // Base da palma perto do pulso
+      ];
+      drawPoly(handPts);
       c.fill();
+      if (p > 0) {
+        c.lineJoin = 'round';
+        c.lineCap = 'round';
+        c.lineWidth = p * 2;
+        c.strokeStyle = c.fillStyle;
+        c.stroke();
+      }
 
-      // Nós dos dedos
-      c.beginPath();
-      c.ellipse(s * 0.68, -s * 0.20, s * 0.24 + p, s * 0.30 + p, 0, 0, Math.PI * 2);
-      c.ellipse(s * 0.66, s * 0.20, s * 0.22 + p, s * 0.28 + p, 0, 0, Math.PI * 2);
+      // Polegar articulado dobrado por cima/lado da palma (dá leitura anatômica imediata!)
+      const thumbPts = [
+        [-1.8 * s, -3.6 * s],
+        [ 1.6 * s, -6.2 * s],
+        [ 5.4 * s, -4.8 * s],
+        [ 4.2 * s, -1.8 * s],
+        [-0.4 * s, -1.4 * s]
+      ];
+      drawPoly(thumbPts);
       c.fill();
-
-      c.restore();
-    }
-
-    // Tênis / Pé ágil estilo mo.co (sola reta + bico dinâmico alongado!)
-    function fillFoot(c, x, y, angle, size, pad, frontShift) {
-      const s = size;
-      const p = pad || 0;
-      const shift = frontShift || 0;
-      c.save();
-      c.translate(x, y);
-      c.rotate(angle);
-
-      // Calcanhar
-      fillCircle(c, -s * (0.45 - shift * 0.14), -s * 0.28, s * 0.38 + p);
-      // Bico dinâmico do tênis
-      c.beginPath();
-      c.ellipse(s * (0.74 - shift * 0.36), -s * 0.20, s * (0.64 - shift * 0.12) + p, s * 0.35 + p, -0.05, 0, Math.PI * 2);
-      c.fill();
-      // Sola reta bem plantada no chão
-      drawRoundedRect(
-        c,
-        -s * (0.86 - shift * 0.14) - p,
-        -s * 0.56 - p,
-        s * (2.22 - shift * 0.46) + p * 2,
-        s * 0.60 + p * 2,
-        s * 0.28 + p
-      );
-      c.fill();
+      if (p > 0) {
+        c.lineWidth = p * 2;
+        c.stroke();
+      }
 
       c.restore();
     }
 
     // =========================================================================
-    // ESQUELETO DE BOLAS — PROPORÇÃO MO.CO (~5.2 CABEÇAS, ~202px DE ALTURA)
+    // PÉ ANATÔMICO ESTILIZADO (MO.CO): tornozelo fininho encaixando num pé/bota
+    // com silhueta geométrica-orgânica (calcanhar firme + rampa do peito do pé
+    // + bico encorpado + sola reta assentada no chão!)
+    // mode = 'front34' (pé esquerdo mais voltado pra câmera) ou 'side' (apontando pro rival!)
+    // =========================================================================
+    function fillAnatomicFoot(c, x, y, scale, pad, mode) {
+      const s = scale;
+      const p = pad || 0;
+      c.save();
+      c.translate(x, y);
+
+      const drawPoly = (pts) => {
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) {
+          c.lineTo(pts[i][0], pts[i][1]);
+        }
+        c.closePath();
+      };
+
+      if (mode === 'front34') {
+        // Pé esquerdo (3/4 frontal, como a bota esquerda da menina da frente!)
+        const pts = [
+          [-4.2 * s, -11.5 * s], // Cano do tornozelo (esq)
+          [ 4.0 * s, -11.5 * s], // Cano do tornozelo (dir)
+          [ 5.6 * s,  -5.4 * s], // Peito do pé descendo em rampa limpa
+          [ 9.6 * s,  -2.2 * s], // Bico frontal-direito
+          [ 9.2 * s,   0.4 * s], // Sola direita
+          [-7.6 * s,   0.4 * s], // Sola esquerda plana!
+          [-8.0 * s,  -2.6 * s], // Borda externa do pé
+          [-5.4 * s,  -6.0 * s]  // Calcanhar externo
+        ];
+        drawPoly(pts);
+      } else {
+        // Pé direito (perfil 3/4 apontando pro oponente à direita +X, sola longa e firme!)
+        const pts = [
+          [-4.0 * s, -11.2 * s], // Tornozelo trás
+          [ 3.8 * s, -11.2 * s], // Tornozelo frente
+          [ 7.4 * s,  -5.8 * s], // Rampa inclinada do peito do pé
+          [14.2 * s,  -3.2 * s], // Ponta superior do pé/tênis
+          [14.6 * s,   0.4 * s], // Ponta da sola
+          [-7.2 * s,   0.4 * s], // Sola do calcanhar (100% reta no chão!)
+          [-7.6 * s,  -3.2 * s], // Traseira firme do calcanhar
+          [-5.0 * s,  -6.4 * s]  // Tendão de Aquiles
+        ];
+        drawPoly(pts);
+      }
+
+      c.fill();
+      if (p > 0) {
+        c.lineJoin = 'round';
+        c.lineCap = 'round';
+        c.lineWidth = p * 2;
+        c.strokeStyle = c.fillStyle;
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // =========================================================================
+    // ESQUELETO DO MANEQUIM — PROPORÇÃO EXATA DA MENINA DA FRENTE (~6 CABEÇAS!)
+    // Altura total ≈ 208px | Pernas ≈ 116px (~56%) | Cabeça ≈ 34px (~1/6!)
     // =========================================================================
     const S = {
-      // Tronco esguio e atlético 3/4 frontal (MK!)
-      pelvis: { x: 0, y: 0, r: 14.5 },
-      waist:  { x: 0, y: 0, r: 11.4 },
-      chestL: { x: 0, y: 0, r: 14.8 }, // Peito/ombro esquerdo (mais perto da câmera)
-      chestR: { x: 0, y: 0, r: 13.4 }, // Peito/ombro direito (lado do oponente)
-      neck:   { x: 0, y: 0, r: 6.8 },  // Pescoço visível e jovem!
-      head:   { x: 0, y: 0, r: 17.5 }, // Cabeça compacta (~1/5.2 da altura!)
-      jaw:    { x: 0, y: 0, r: 10.8 }, // Maxilar/queixo virado de lado (+X)
+      // Tronco esguio e elegante em 3/4 MK
+      pelvis: { x: 0, y: 0, r: 12.8 },
+      waist:  { x: 0, y: 0, r: 8.8 },  // Cintura bem fina (shape da menina da frente!)
+      chestL: { x: 0, y: 0, r: 11.4 }, // Ombro/peito esquerdo (3/4 frontal)
+      chestR: { x: 0, y: 0, r: 10.4 }, // Ombro/peito direito (lado do oponente)
+      neck:   { x: 0, y: 0, r: 4.8 },  // Pescoço fino e elegante!
+      head:   { x: 0, y: 0, r: 14.8 }, // Cabeça compacta (~1/6 da altura!)
+      jaw:    { x: 0, y: 0, r: 9.0 },  // Queixo afinado virado de lado (+X)
 
-      // Perna esquerda (longa e esguia, perto da câmera!)
-      llS:    { x: 0, y: 0, r: 11.8 },
-      llM:    { x: 0, y: 0, r: 8.6 },
-      llCalf: { x: 0, y: 0, r: 8.2 },
-      llE:    { x: 0, y: 0, r: 5.8 },
+      // Perna esquerda (longa, esguia, joelho dobrando naturalmente PRA FRENTE — zero abertura!)
+      llS:    { x: 0, y: 0, r: 9.4 },
+      llM:    { x: 0, y: 0, r: 6.2 },
+      llCalf: { x: 0, y: 0, r: 6.5 },
+      llE:    { x: 0, y: 0, r: 4.1 },  // Tornozelo bem fininho!
 
-      // Perna direita (longa e esguia, apontando pro oponente!)
-      rlS:    { x: 0, y: 0, r: 11.2 },
-      rlM:    { x: 0, y: 0, r: 8.2 },
-      rlCalf: { x: 0, y: 0, r: 7.8 },
-      rlE:    { x: 0, y: 0, r: 5.5 },
+      // Perna direita (longa, esguia, apontando pro oponente!)
+      rlS:    { x: 0, y: 0, r: 9.0 },
+      rlM:    { x: 0, y: 0, r: 6.0 },
+      rlCalf: { x: 0, y: 0, r: 6.2 },
+      rlE:    { x: 0, y: 0, r: 3.9 },
 
-      // Braço direito (lado do oponente, guarda alta avançada)
-      raS: { x: 0, y: 0, r: 8.8 },
-      raM: { x: 0, y: 0, r: 6.8 },
-      raE: { x: 0, y: 0, r: 6.0 },
-      raFistAngle: -0.56,
-      raFistSize: 10.2,
+      // Braço direito (lado do oponente, guarda alta ágil)
+      raS:    { x: 0, y: 0, r: 6.6 },
+      raM:    { x: 0, y: 0, r: 4.9 },
+      raFore: { x: 0, y: 0, r: 5.2 },
+      raE:    { x: 0, y: 0, r: 4.0 },
+      raFistAngle: -0.58,
+      raFistScale: 1.24,
 
-      // Braço esquerdo (perto da câmera, guarda lateral aberta deixando peito livre!)
-      laS: { x: 0, y: 0, r: 9.8 },
-      laM: { x: 0, y: 0, r: 7.4 },
-      laE: { x: 0, y: 0, r: 6.5 },
-      laFistAngle: -0.30,
-      laFistSize: 11.0,
+      // Braço esquerdo (perto da câmera, guarda lateral aberta)
+      laS:    { x: 0, y: 0, r: 7.2 },
+      laM:    { x: 0, y: 0, r: 5.3 },
+      laFore: { x: 0, y: 0, r: 5.6 },
+      laE:    { x: 0, y: 0, r: 4.3 },
+      laFistAngle: -0.32,
+      laFistScale: 1.32,
 
       blink: false
     };
 
     const tmpJoint = { x: 0, y: 0 };
 
-    // Postura MK respirando com proporção jovem/esguia dos personagens de mo.co
-    function updateMocoMkPose(t) {
-      const bounce = Math.sin(t * 3.8);
-      const chestLag = Math.sin(t * 3.8 - 0.45);
-      const headLag = Math.sin(t * 3.8 - 0.80);
-      const guardLag = Math.sin(t * 3.8 - 0.60);
-      const sway = Math.cos(t * 1.9) * 2.2;
+    function updateMannequinPose(t) {
+      const bounce = Math.sin(t * 3.6);
+      const chestLag = Math.sin(t * 3.6 - 0.45);
+      const headLag = Math.sin(t * 3.6 - 0.80);
+      const guardLag = Math.sin(t * 3.6 - 0.60);
+      const sway = Math.cos(t * 1.8) * 1.8;
 
-      // 1. Quadril alto (~52% da altura total são pernas longas estilo mo.co!)
-      S.pelvis.x = -3 + sway * 0.65;
-      S.pelvis.y = -102 + bounce * 3.4;
+      // 1. Quadril bem alto (~56% da altura são as pernas longas da ref!)
+      S.pelvis.x = -2 + sway * 0.55;
+      S.pelvis.y = -114 + bounce * 2.6;
 
-      // 2. Cintura fina e ágil (leve torção tortinha pra câmera)
-      S.waist.x = -1 + sway * 0.85;
-      S.waist.y = S.pelvis.y - 19 + chestLag * 0.6;
+      // 2. Cintura bem fina e alta
+      S.waist.x = -0.5 + sway * 0.7;
+      S.waist.y = S.pelvis.y - 18 + chestLag * 0.5;
 
-      // 3. Peitoral 3/4 frontal (ombros bem desenhados sobre cintura fina!)
-      const breathExpand = (chestLag * 0.5 + 0.5) * 0.75;
-      S.chestL.x = S.waist.x - 8.5 + sway * 0.2;
-      S.chestL.y = S.waist.y - 21 + chestLag * 1.1;
-      S.chestL.r = 14.8 + breathExpand;
+      // 3. Peitoral 3/4 frontal (ombros estreitos/atléticos, postura tortinha MK!)
+      const breath = (chestLag * 0.5 + 0.5) * 0.55;
+      S.chestL.x = S.waist.x - 7.5 + sway * 0.2;
+      S.chestL.y = S.waist.y - 20 + chestLag * 0.9;
+      S.chestL.r = 11.4 + breath;
 
-      S.chestR.x = S.waist.x + 10.5 + sway * 0.2;
-      S.chestR.y = S.waist.y - 23 + chestLag * 1.1; // Levemente mais alto ("tortinho" MK!)
-      S.chestR.r = 13.4 + breathExpand * 0.85;
+      S.chestR.x = S.waist.x + 8.8 + sway * 0.2;
+      S.chestR.y = S.waist.y - 21.5 + chestLag * 0.9;
+      S.chestR.r = 10.4 + breath * 0.85;
 
-      // 4. Pescoço visível e firme
-      const chestCx = (S.chestL.x + S.chestR.x) * 0.5 + 1.5;
+      // 4. Pescoço fino e longo o suficiente pra separar bonito a cabeça dos ombros
+      const chestCx = (S.chestL.x + S.chestR.x) * 0.5 + 1;
       const chestCy = (S.chestL.y + S.chestR.y) * 0.5;
-      S.neck.x = chestCx + 1;
-      S.neck.y = chestCy - 17;
+      S.neck.x = chestCx + 0.6;
+      S.neck.y = chestCy - 15.5;
 
-      // 5. Cabeça compacta (~1/5.2 da altura) + queixo virado de lado pro oponente!
-      S.head.x = chestCx + 3.5 + headLag * 0.7;
-      S.head.y = chestCy - 36 + headLag * 1.0;
-      S.jaw.x = S.head.x + 7.2;
-      S.jaw.y = S.head.y + 8.8;
+      // 5. Cabeça compacta (~1/6 da altura!) + queixo virado de lado pro oponente (+X)
+      S.head.x = chestCx + 2.8 + headLag * 0.6;
+      S.head.y = chestCy - 33.5 + headLag * 0.9;
+      S.jaw.x = S.head.x + 6.4;
+      S.jaw.y = S.head.y + 8.0;
 
-      // 6. Perna esquerda (longa e firme, joelho levemente aberto pra esquerda/frente!)
-      S.llS.x = S.pelvis.x - 10;
+      // 6. Perna esquerda (longa e elegante — joelho dobrando PARA FRENTE [-1], NUNCA abrindo pra fora!)
+      S.llS.x = S.pelvis.x - 8.2;
       S.llS.y = S.pelvis.y + 5;
-      S.llE.x = -38;
-      S.llE.y = -8;
-      solveTwoBone(S.llS.x, S.llS.y, S.llE.x, S.llE.y, 50, 49, 1, tmpJoint);
+      S.llE.x = -23;
+      S.llE.y = -11;
+      solveTwoBone(S.llS.x, S.llS.y, S.llE.x, S.llE.y, 54, 53, -1, tmpJoint);
       S.llM.x = tmpJoint.x;
       S.llM.y = tmpJoint.y;
-      S.llCalf.x = S.llM.x + (S.llE.x - S.llM.x) * 0.38 - 1.5;
-      S.llCalf.y = S.llM.y + (S.llE.y - S.llM.y) * 0.38;
+      S.llCalf.x = S.llM.x + (S.llE.x - S.llM.x) * 0.34 - 1.6;
+      S.llCalf.y = S.llM.y + (S.llE.y - S.llM.y) * 0.34;
 
-      // 7. Perna direita (longa, avançada na direção do oponente!)
-      S.rlS.x = S.pelvis.x + 10.5;
+      // 7. Perna direita (longa, base firme e natural, joelho também apontando pra frente [-1]!)
+      S.rlS.x = S.pelvis.x + 8.5;
       S.rlS.y = S.pelvis.y + 4;
-      S.rlE.x = 41;
-      S.rlE.y = -11;
-      solveTwoBone(S.rlS.x, S.rlS.y, S.rlE.x, S.rlE.y, 49, 48, -1, tmpJoint);
+      S.rlE.x = 27;
+      S.rlE.y = -13;
+      solveTwoBone(S.rlS.x, S.rlS.y, S.rlE.x, S.rlE.y, 53, 52, -1, tmpJoint);
       S.rlM.x = tmpJoint.x;
       S.rlM.y = tmpJoint.y;
-      S.rlCalf.x = S.rlM.x + (S.rlE.x - S.rlM.x) * 0.38 - 1.2;
-      S.rlCalf.y = S.rlM.y + (S.rlE.y - S.rlM.y) * 0.38;
+      S.rlCalf.x = S.rlM.x + (S.rlE.x - S.rlM.x) * 0.34 - 1.5;
+      S.rlCalf.y = S.rlM.y + (S.rlE.y - S.rlM.y) * 0.34;
 
-      // 8. Braço direito (guarda avançada ágil apontando pro oponente!)
-      S.raS.x = S.chestR.x + 9.5;
-      S.raS.y = S.chestR.y - 3;
-      S.raE.x = S.chestR.x + 42 + Math.cos(t * 3.8 - 0.5) * 2.5;
-      S.raE.y = S.chestR.y - 4 + guardLag * 4.0;
-      solveTwoBone(S.raS.x, S.raS.y, S.raE.x, S.raE.y, 30, 31, 1, tmpJoint);
+      // 8. Braço direito (guarda avançada ágil apontando pro oponente)
+      S.raS.x = S.chestR.x + 7.5;
+      S.raS.y = S.chestR.y - 2;
+      S.raE.x = S.chestR.x + 39 + Math.cos(t * 3.6 - 0.5) * 2.2;
+      S.raE.y = S.chestR.y - 2 + guardLag * 3.4;
+      solveTwoBone(S.raS.x, S.raS.y, S.raE.x, S.raE.y, 29, 30, 1, tmpJoint);
       S.raM.x = tmpJoint.x;
       S.raM.y = tmpJoint.y;
-      S.raFistAngle = -0.58 + guardLag * 0.08;
+      S.raFore.x = S.raM.x + (S.raE.x - S.raM.x) * 0.36;
+      S.raFore.y = S.raM.y + (S.raE.y - S.raM.y) * 0.36;
+      S.raFistAngle = -0.58 + guardLag * 0.07;
 
-      // 9. Braço esquerdo (próximo da câmera, aberto em guarda MK deixando o peito livre!)
-      S.laS.x = S.chestL.x - 10.5;
-      S.laS.y = S.chestL.y - 2;
-      S.laE.x = S.chestL.x - 5 + Math.cos(t * 3.8 - 0.85) * 2.1;
-      S.laE.y = S.chestL.y + 22 + guardLag * 3.5;
-      solveTwoBone(S.laS.x, S.laS.y, S.laE.x, S.laE.y, 32, 33, 1, tmpJoint);
+      // 9. Braço esquerdo (perto da câmera, guarda lateral aberta deixando a cintura/peito visíveis!)
+      S.laS.x = S.chestL.x - 8.5;
+      S.laS.y = S.chestL.y - 1;
+      S.laE.x = S.chestL.x - 4 + Math.cos(t * 3.6 - 0.85) * 1.9;
+      S.laE.y = S.chestL.y + 22 + guardLag * 3.0;
+      solveTwoBone(S.laS.x, S.laS.y, S.laE.x, S.laE.y, 31, 32, 1, tmpJoint);
       S.laM.x = tmpJoint.x;
       S.laM.y = tmpJoint.y;
-      S.laFistAngle = -0.28 - guardLag * 0.07;
+      S.laFore.x = S.laM.x + (S.laE.x - S.laM.x) * 0.36;
+      S.laFore.y = S.laM.y + (S.laE.y - S.laM.y) * 0.36;
+      S.laFistAngle = -0.30 - guardLag * 0.06;
 
-      const blinkCycle = t % 3.9;
-      S.blink = blinkCycle > 3.77;
+      const blinkCycle = t % 4.0;
+      S.blink = blinkCycle > 3.88;
     }
 
     // Lado distante (perna e braço direitos)
     function fillFarSide(c, pad) {
       const p = pad || 0;
-      fillBalloonLeg(c, S.rlS, S.rlM, S.rlCalf, S.rlE, p);
-      fillFoot(c, S.rlE.x + 2, S.rlE.y + 8, 0, 12.6, p, 0);
+      fillMocoLeg(c, S.rlS, S.rlM, S.rlCalf, S.rlE, p);
+      fillAnatomicFoot(c, S.rlE.x + 1, S.rlE.y + 11, 1.38, p, 'side');
 
-      fillBalloonLimb(c, S.raS.x, S.raS.y, S.raS.r, S.raM.x, S.raM.y, S.raM.r, S.raE.x, S.raE.y, S.raE.r, p, 0.07, 0.05);
-      fillFist(c, S.raE.x + 3.5, S.raE.y - 1.5, S.raFistAngle, S.raFistSize, p);
+      fillMocoArm(c, S.raS, S.raM, S.raFore, S.raE, p);
+      fillAnatomicFist(c, S.raE.x + 2, S.raE.y - 1, S.raFistAngle, S.raFistScale, p);
     }
 
     // Tronco 3/4 + Cabeça + Perna esquerda (lado próximo da câmera)
     function fillCoreBody(c, pad) {
       const p = pad || 0;
 
-      // Perna esquerda longa e esguia
-      fillBalloonLeg(c, S.llS, S.llM, S.llCalf, S.llE, p);
-      fillFoot(c, S.llE.x - 1, S.llE.y + 8, 0.04, 13.0, p, 0.78);
+      // Perna esquerda longa e esguia + pé 3/4 frontal marcado
+      fillMocoLeg(c, S.llS, S.llM, S.llCalf, S.llE, p);
+      fillAnatomicFoot(c, S.llE.x, S.llE.y + 11, 1.42, p, 'front34');
 
-      // Tronco atlético 3/4 + pescoço + cabeça compacta
+      // Tronco manequim: Quadril -> Cintura fina -> Peito 3/4 -> Pescoço fino -> Cabeça + Queixo
       fillCircle(c, S.pelvis.x, S.pelvis.y, S.pelvis.r + p);
       fillCircle(c, S.waist.x, S.waist.y, S.waist.r + p);
       fillCircle(c, S.chestL.x, S.chestL.y, S.chestL.r + p);
@@ -448,81 +518,80 @@
       fillCircle(c, S.head.x, S.head.y, S.head.r + p);
       fillCircle(c, S.jaw.x, S.jaw.y, S.jaw.r + p);
 
-      // Pontes tangentes limpas (cintura definida + trapézio natural + queixo)
-      fillBallBridge(c, S.pelvis.x, S.pelvis.y, S.pelvis.r + p, S.waist.x, S.waist.y, S.waist.r + p, 0.09);
-      fillBallBridge(c, S.waist.x, S.waist.y, S.waist.r + p, S.chestL.x, S.chestL.y, S.chestL.r + p, 0.08);
-      fillBallBridge(c, S.waist.x, S.waist.y, S.waist.r + p, S.chestR.x, S.chestR.y, S.chestR.r + p, 0.08);
-      fillBallBridge(c, S.chestL.x, S.chestL.y, S.chestL.r + p, S.chestR.x, S.chestR.y, S.chestR.r + p, -0.02);
+      // Pontes tangentes (cintura marcada + ombros limpos + pescoço esguio!)
+      fillBallBridge(c, S.pelvis.x, S.pelvis.y, S.pelvis.r + p, S.waist.x, S.waist.y, S.waist.r + p, 0.14);
+      fillBallBridge(c, S.waist.x, S.waist.y, S.waist.r + p, S.chestL.x, S.chestL.y, S.chestL.r + p, 0.12);
+      fillBallBridge(c, S.waist.x, S.waist.y, S.waist.r + p, S.chestR.x, S.chestR.y, S.chestR.r + p, 0.12);
+      fillBallBridge(c, S.chestL.x, S.chestL.y, S.chestL.r + p, S.chestR.x, S.chestR.y, S.chestR.r + p, 0.0);
 
-      // Ombros -> Pescoço -> Cabeça (sem estrangular e sem virar tubo!)
-      fillBallBridge(c, S.chestL.x, S.chestL.y, S.chestL.r + p, S.neck.x, S.neck.y, S.neck.r + p, 0.24);
-      fillBallBridge(c, S.chestR.x, S.chestR.y, S.chestR.r + p, S.neck.x, S.neck.y, S.neck.r + p, 0.24);
-      fillBallBridge(c, S.neck.x, S.neck.y, S.neck.r + p, S.head.x, S.head.y, S.head.r + p, 0.16);
-      fillBallBridge(c, S.head.x, S.head.y, S.head.r + p, S.jaw.x, S.jaw.y, S.jaw.r + p, -0.02);
+      // Trapézio sutil -> Pescoço fino -> Cabeça + Queixo
+      fillBallBridge(c, S.chestL.x, S.chestL.y, S.chestL.r + p, S.neck.x, S.neck.y, S.neck.r + p, 0.34);
+      fillBallBridge(c, S.chestR.x, S.chestR.y, S.chestR.r + p, S.neck.x, S.neck.y, S.neck.r + p, 0.34);
+      fillBallBridge(c, S.neck.x, S.neck.y, S.neck.r + p, S.head.x, S.head.y, S.head.r + p, 0.18);
+      fillBallBridge(c, S.head.x, S.head.y, S.head.r + p, S.jaw.x, S.jaw.y, S.jaw.r + p, 0.02);
 
-      // Ligação suave do quadril com a coxa esquerda
+      // Integração suave do quadril com a coxa esquerda
       fillBallBridge(c, S.pelvis.x, S.pelvis.y, S.pelvis.r + p, S.llS.x, S.llS.y, S.llS.r + p, 0.04);
     }
 
-    // Braço esquerdo (mais perto da câmera)
+    // Braço esquerdo (próximo da câmera)
     function fillNearArm(c, pad) {
       const p = pad || 0;
-      fillBalloonLimb(c, S.laS.x, S.laS.y, S.laS.r, S.laM.x, S.laM.y, S.laM.r, S.laE.x, S.laE.y, S.laE.r, p, 0.07, 0.05);
-      fillFist(c, S.laE.x + 4, S.laE.y - 1, S.laFistAngle, S.laFistSize, p);
+      fillMocoArm(c, S.laS, S.laM, S.laFore, S.laE, p);
+      fillAnatomicFist(c, S.laE.x + 2.5, S.laE.y - 0.5, S.laFistAngle, S.laFistScale, p);
     }
 
-    // Rosto virado de lado (perfil 3/4 estilo mo.co — compacto, expressivo, focado no rival!)
-    function drawMocoSideFace(c) {
+    // Rosto limpo de perfil 3/4 (estilo mo.co, focado no oponente à direita!)
+    function drawMocoFace(c) {
       const hx = S.head.x;
       const hy = S.head.y;
 
-      const lx = hx + 5.6;
-      const rx = hx + 13.6;
-      const ey = hy + 1.8;
+      const lx = hx + 4.8;
+      const rx = hx + 11.8;
+      const ey = hy + 1.6;
 
       if (S.blink) {
         c.strokeStyle = COL.outline;
-        c.lineWidth = 2.4;
+        c.lineWidth = 2.1;
         c.lineCap = 'round';
         c.beginPath();
-        c.moveTo(lx - 3.0, ey); c.lineTo(lx + 3.0, ey);
-        c.moveTo(rx - 2.0, ey); c.lineTo(rx + 2.2, ey);
+        c.moveTo(lx - 2.6, ey); c.lineTo(lx + 2.6, ey);
+        c.moveTo(rx - 1.8, ey); c.lineTo(rx + 1.9, ey);
         c.stroke();
       } else {
-        // Olhos ágeis estilo mo.co com brilho nítido cravado no oponente (+X)
         c.fillStyle = COL.outline;
-        drawRoundedRect(c, lx - 2.4, ey - 3.9, 4.8, 7.8, 2.4);
+        drawRoundedRect(c, lx - 2.1, ey - 3.4, 4.2, 6.8, 2.1);
         c.fill();
-        drawRoundedRect(c, rx - 1.7, ey - 3.8, 3.4, 7.6, 1.7);
+        drawRoundedRect(c, rx - 1.5, ey - 3.3, 3.0, 6.6, 1.5);
         c.fill();
 
         c.fillStyle = '#ffffff';
-        fillCircle(c, lx + 0.9, ey - 1.6, 1.4);
-        fillCircle(c, rx + 0.7, ey - 1.6, 1.1);
+        fillCircle(c, lx + 0.8, ey - 1.3, 1.2);
+        fillCircle(c, rx + 0.6, ey - 1.3, 0.95);
       }
 
-      // Sobrancelhas determinadas (pegada ação mo.co!)
+      // Sobrancelhas determinadas
       c.strokeStyle = COL.outline;
-      c.lineWidth = 2.4;
+      c.lineWidth = 2.1;
       c.lineCap = 'round';
       c.beginPath();
-      c.moveTo(lx - 3.8, ey - 7.4);
-      c.lineTo(lx + 3.4, ey - 5.2);
-      c.moveTo(rx + 2.4, ey - 7.4);
-      c.lineTo(rx - 2.0, ey - 5.3);
+      c.moveTo(lx - 3.3, ey - 6.4);
+      c.lineTo(lx + 2.9, ey - 4.5);
+      c.moveTo(rx + 2.0, ey - 6.4);
+      c.lineTo(rx - 1.7, ey - 4.6);
       c.stroke();
 
-      // Boca determinada de lado
-      c.lineWidth = 2.1;
+      // Boca firme de lado
+      c.lineWidth = 1.9;
       c.beginPath();
-      c.moveTo(hx + 8.0, ey + 7.6);
-      c.quadraticCurveTo(hx + 11.6, ey + 8.2, hx + 14.2, ey + 6.9);
+      c.moveTo(hx + 7.0, ey + 6.6);
+      c.quadraticCurveTo(hx + 10.0, ey + 7.1, hx + 12.4, ey + 6.0);
       c.stroke();
     }
 
     function drawCharacter(targetCtx, cx, floorY, scale) {
-      // Contorno externo fino e elegante (proporcional às 5.2 cabeças do mo.co!)
-      const pad = 3.9;
+      // Contorno externo fino e afiado (valoriza o shape esguio de 6 cabeças!)
+      const pad = 3.2;
 
       // ---------------------------------------------------------
       // A) BUFFER DO CORPO PRINCIPAL (cel-shading via source-atop!)
@@ -536,50 +605,52 @@
 
       bctx.globalCompositeOperation = 'source-atop';
 
-      // Sombra cel-shaded única pelo lado esquerdo + sob o queixo/cintura
+      // Sombra cel-shaded única pelo lado esquerdo + sob o queixo
       bctx.fillStyle = COL.shade;
       bctx.beginPath();
-      bctx.ellipse(S.pelvis.x - 14, S.pelvis.y + 4, 16, 26, 0.14, 0, Math.PI * 2);
-      bctx.ellipse(S.chestL.x - 11, S.chestL.y + 3, 13, 24, -0.06, 0, Math.PI * 2);
-      bctx.ellipse(S.head.x - 13, S.head.y + 1, 13, 21, -0.10, 0, Math.PI * 2);
+      bctx.ellipse(S.pelvis.x - 12, S.pelvis.y + 3, 14, 22, 0.14, 0, Math.PI * 2);
+      bctx.ellipse(S.chestL.x - 9, S.chestL.y + 2, 11, 20, -0.06, 0, Math.PI * 2);
+      bctx.ellipse(S.head.x - 11, S.head.y + 1, 11, 18, -0.10, 0, Math.PI * 2);
       bctx.fill();
 
-      // Sombra sob o queixo no pescoço (destaca a cabeça sem stroke interno!)
+      // Sombra sob o queixo no pescoço fino (separa cabeça do pescoço sem stroke!)
       bctx.beginPath();
-      bctx.ellipse(S.neck.x + 1, S.neck.y + 2, 13, 8, 0.08, 0, Math.PI * 2);
+      bctx.ellipse(S.neck.x + 1, S.neck.y + 1, 10, 6.5, 0.08, 0, Math.PI * 2);
       bctx.fill();
 
-      // Sombra na borda traseira da perna esquerda + sola do tênis
-      fillBallBridge(bctx, S.llS.x - 7, S.llS.y + 2, 8.5, S.llM.x - 6, S.llM.y + 2, 6.5, 0);
-      fillBallBridge(bctx, S.llM.x - 5.5, S.llM.y + 2, 6.2, S.llE.x - 5, S.llE.y + 2, 4.8, 0);
-      bctx.fillRect(S.llE.x - 20, S.llE.y + 3.5, 42, 7);
+      // Sombra na borda traseira da perna esquerda + sola marcada da bota/pé!
+      fillBallBridge(bctx, S.llS.x - 5.5, S.llS.y + 1, 6.8, S.llM.x - 4.5, S.llM.y + 1, 4.8, 0);
+      fillBallBridge(bctx, S.llM.x - 4.2, S.llM.y + 1, 4.8, S.llE.x - 3.6, S.llE.y + 1, 3.6, 0);
+      bctx.fillRect(S.llE.x - 18, S.llE.y + 7.2, 36, 6);
 
-      // Rim light nítido estilo mo.co (topo da cabeça, peito 3/4, joelho)
+      // Rim light nítido estilo mo.co (topo da cabeça, peito 3/4, joelho, peito do pé)
       bctx.fillStyle = COL.light;
       bctx.beginPath();
-      bctx.ellipse(S.head.x + 3, S.head.y - 11.5, 11, 5, -0.18, 0, Math.PI * 2);
-      bctx.ellipse(S.chestR.x + 2, S.chestR.y - 5.5, 9, 5.5, 0.25, 0, Math.PI * 2);
-      bctx.ellipse(S.chestL.x + 3, S.chestL.y - 7, 8, 5, -0.15, 0, Math.PI * 2);
-      bctx.ellipse(S.llM.x + 4.5, S.llM.y - 2, 4.2, 11, 0.12, 0, Math.PI * 2);
+      bctx.ellipse(S.head.x + 2.5, S.head.y - 9.8, 9.2, 4.2, -0.18, 0, Math.PI * 2);
+      bctx.ellipse(S.chestR.x + 1.5, S.chestR.y - 4.5, 7.2, 4.5, 0.25, 0, Math.PI * 2);
+      bctx.ellipse(S.chestL.x + 2.2, S.chestL.y - 5.5, 6.5, 4.0, -0.15, 0, Math.PI * 2);
+      bctx.ellipse(S.llM.x + 3.2, S.llM.y - 2, 3.2, 10.5, 0.08, 0, Math.PI * 2);
+      bctx.ellipse(S.llE.x + 2, S.llE.y + 3.8, 6.5, 2.6, 0.15, 0, Math.PI * 2);
       bctx.fill();
 
-      // Brilho especular limpo no topo da cabeça
+      // Micro-brilho especular
       bctx.fillStyle = COL.spec;
       bctx.beginPath();
-      bctx.ellipse(S.head.x - 1, S.head.y - 13, 4.8, 2.1, -0.25, 0, Math.PI * 2);
+      bctx.ellipse(S.head.x - 0.8, S.head.y - 11, 4.0, 1.8, -0.24, 0, Math.PI * 2);
       bctx.fill();
 
-      // Sombra projetada suave atrás do braço esquerdo (separa o braço do corpo SEM stroke!)
+      // Sombra projetada suave atrás do braço esquerdo (ZERO stroke interno!)
       bctx.fillStyle = COL.deepShade;
       bctx.globalAlpha = 0.42;
-      fillBalloonLimb(
+      fillMocoArm(
         bctx,
-        S.laS.x + 3, S.laS.y + 4, S.laS.r * 0.90,
-        S.laM.x + 3, S.laM.y + 4, S.laM.r * 0.94,
-        S.laE.x + 4, S.laE.y + 4, S.laE.r * 0.94,
-        1.2, 0.07, 0.05
+        { x: S.laS.x + 2.5, y: S.laS.y + 3.2, r: S.laS.r * 0.90 },
+        { x: S.laM.x + 2.5, y: S.laM.y + 3.2, r: S.laM.r * 0.94 },
+        { x: S.laFore.x + 2.8, y: S.laFore.y + 3.2, r: S.laFore.r * 0.94 },
+        { x: S.laE.x + 3.2, y: S.laE.y + 3.2, r: S.laE.r * 0.94 },
+        1.0
       );
-      fillFist(bctx, S.laE.x + 6, S.laE.y + 3, S.laFistAngle, S.laFistSize * 0.96, 1.2);
+      fillAnatomicFist(bctx, S.laE.x + 5, S.laE.y + 2.5, S.laFistAngle, S.laFistScale * 0.96, 1.0);
       bctx.globalAlpha = 1;
 
       bctx.restore();
@@ -595,19 +666,29 @@
       fillNearArm(actx, 0);
 
       actx.globalCompositeOperation = 'source-atop';
+      // Sombra inferior no braço e plano inferior da mão (reforça o formato angular do punho!)
       actx.fillStyle = COL.shade;
-      fillBallBridge(actx, S.laS.x - 4, S.laS.y + 5, S.laS.r * 0.78, S.laM.x - 4, S.laM.y + 5, S.laM.r * 0.80, 0.04);
-      fillBallBridge(actx, S.laM.x - 2, S.laM.y + 5, S.laM.r * 0.75, S.laE.x, S.laE.y + 5.5, S.laE.r * 0.80, 0.04);
-      actx.beginPath();
-      actx.ellipse(S.laE.x + 4, S.laE.y + 6.5, 9.5, 4.8, S.laFistAngle, 0, Math.PI * 2);
-      actx.fill();
+      fillBallBridge(actx, S.laS.x - 3, S.laS.y + 4, S.laS.r * 0.75, S.laM.x - 3, S.laM.y + 4, S.laM.r * 0.78, 0.04);
+      fillBallBridge(actx, S.laM.x - 1.5, S.laM.y + 4, S.laM.r * 0.72, S.laE.x, S.laE.y + 4.2, S.laE.r * 0.78, 0.04);
+      actx.save();
+      actx.translate(S.laE.x + 2.5, S.laE.y - 0.5);
+      actx.rotate(S.laFistAngle);
+      actx.fillRect(-5, 2.2, 18, 8);
+      actx.restore();
 
+      // Rim light no topo do ombro, antebraço e dorso/nós do punho!
       actx.fillStyle = COL.light;
       actx.beginPath();
-      actx.ellipse(S.laS.x + 1, S.laS.y - 5, 6.5, 3.6, -0.25, 0, Math.PI * 2);
-      actx.ellipse((S.laM.x + S.laE.x) * 0.5 + 1.5, (S.laM.y + S.laE.y) * 0.5 - 3.6, 7.5, 3.0, -0.18, 0, Math.PI * 2);
-      actx.ellipse(S.laE.x + 6, S.laE.y - 5.5, 6.8, 3.3, S.laFistAngle - 0.1, 0, Math.PI * 2);
+      actx.ellipse(S.laS.x + 0.8, S.laS.y - 3.8, 5.2, 2.6, -0.25, 0, Math.PI * 2);
+      actx.ellipse((S.laM.x + S.laE.x) * 0.5 + 1.0, (S.laM.y + S.laE.y) * 0.5 - 2.8, 6.2, 2.3, -0.18, 0, Math.PI * 2);
       actx.fill();
+      actx.save();
+      actx.translate(S.laE.x + 2.5, S.laE.y - 0.5);
+      actx.rotate(S.laFistAngle);
+      actx.beginPath();
+      actx.ellipse(2.5, -4.4, 5.2, 2.2, -0.12, 0, Math.PI * 2);
+      actx.fill();
+      actx.restore();
 
       actx.restore();
 
@@ -619,30 +700,31 @@
       targetCtx.scale(scale, scale);
 
       // Sombra de contato no chão
-      const shadowScale = 1 + (S.pelvis.y + 102) * 0.01;
+      const shadowScale = 1 + (S.pelvis.y + 114) * 0.01;
       targetCtx.fillStyle = COL.shadowFloor;
       targetCtx.beginPath();
-      targetCtx.ellipse(2, 3, 62 * shadowScale, 12 * shadowScale, 0, 0, Math.PI * 2);
+      targetCtx.ellipse(3, 2, 54 * shadowScale, 10.5 * shadowScale, 0, 0, Math.PI * 2);
       targetCtx.fill();
 
-      // PASSADA 1: SILHUETA EXTERNA ÚNICA (CONTORNO DO BALÃO ENVOLVENDO TUDO!)
+      // PASSADA 1: SILHUETA EXTERNA ÚNICA (O CONTORNO DO BALÃO ENVOLVENDO TUDO!)
       targetCtx.fillStyle = COL.outline;
       fillFarSide(targetCtx, pad);
       fillCoreBody(targetCtx, pad);
       fillNearArm(targetCtx, pad);
 
-      // PASSADA 2: LADO DISTANTE EM TOM SOMBREADO + DESTAQUE DE VOLUME
+      // PASSADA 2: LADO DISTANTE EM TOM SOMBREADO + PLANOS DE LUZ
       targetCtx.fillStyle = COL.shade;
       fillFarSide(targetCtx, 0);
       targetCtx.fillStyle = COL.base;
       targetCtx.beginPath();
-      targetCtx.ellipse(S.raE.x + 4, S.raE.y - 4.2, 6.2, 3.4, S.raFistAngle, 0, Math.PI * 2);
-      targetCtx.ellipse(S.rlM.x + 3.2, S.rlM.y - 2, 4.2, 8.5, -0.15, 0, Math.PI * 2);
+      targetCtx.ellipse(S.raE.x + 4, S.raE.y - 4.2, 5.4, 2.6, S.raFistAngle, 0, Math.PI * 2);
+      targetCtx.ellipse(S.rlM.x + 2.6, S.rlM.y - 2, 3.2, 8.2, 0.05, 0, Math.PI * 2);
+      targetCtx.ellipse(S.rlE.x + 8, S.rlE.y + 4.5, 6.2, 2.3, 0.14, 0, Math.PI * 2);
       targetCtx.fill();
 
-      // PASSADA 3: TRONCO 3/4 + CABEÇA + PERNA ESQUERDA RECORTADOS + ROSTO DE LADO
+      // PASSADA 3: TRONCO + CABEÇA + PERNA ESQUERDA RECORTADOS + ROSTO DE LADO
       targetCtx.drawImage(bodyBuf, -BUF_OX, -BUF_OY);
-      drawMocoSideFace(targetCtx);
+      drawMocoFace(targetCtx);
 
       // PASSADA 4: BRAÇO ESQUERDO RECORTADO
       targetCtx.drawImage(nearArmBuf, -BUF_OX, -BUF_OY);
@@ -659,13 +741,13 @@
         S.pelvis, S.waist, S.chestL, S.chestR, S.neck, S.head, S.jaw,
         S.llS, S.llM, S.llCalf, S.llE,
         S.rlS, S.rlM, S.rlCalf, S.rlE,
-        S.raS, S.raM, S.raE,
-        S.laS, S.laM, S.laE
+        S.raS, S.raM, S.raFore, S.raE,
+        S.laS, S.laM, S.laFore, S.laE
       ];
       c.save();
       c.strokeStyle = '#3ee6ff';
-      c.lineWidth = 1.25;
-      c.setLineDash([4, 3]);
+      c.lineWidth = 1.15;
+      c.setLineDash([3.5, 2.5]);
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i];
         c.beginPath();
@@ -675,7 +757,7 @@
       c.setLineDash([]);
       c.fillStyle = '#ffdc4d';
       for (let i = 0; i < balls.length; i++) {
-        fillCircle(c, balls[i].x, balls[i].y, 2.0);
+        fillCircle(c, balls[i].x, balls[i].y, 1.8);
       }
       c.restore();
     }
@@ -698,9 +780,9 @@
       requestAnimationFrame(loop);
       const t = (now - startTime) / 1000;
 
-      updateMocoMkPose(t);
+      updateMannequinPose(t);
 
-      const floorY = Math.round(ch * 0.74);
+      const floorY = Math.round(ch * 0.76);
       ctx.fillStyle = COL.bgTop;
       ctx.fillRect(0, 0, cw, floorY * 0.55);
       ctx.fillStyle = COL.bgMid;
@@ -710,8 +792,8 @@
       ctx.fillStyle = COL.floorLine;
       ctx.fillRect(0, floorY - 2, cw, 4);
 
-      const scale = Math.max(1.2, Math.min(2.35, (ch * 0.58) / 205));
-      drawCharacter(ctx, cw * 0.5, floorY + 5, scale);
+      const scale = Math.max(1.2, Math.min(2.4, (ch * 0.62) / 212));
+      drawCharacter(ctx, cw * 0.5, floorY + 4, scale);
     }
     requestAnimationFrame(loop);
   </script>
